@@ -569,7 +569,7 @@ dl { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .filters select, .filters input { flex: 1 1 160px; min-width: 0; }
 
-input[type="text"], input[type="number"], input[type="date"], input[type="search"], select, textarea {
+input[type="text"], input[type="number"], input[type="date"], input[type="search"], input[type="password"], select, textarea {
   width: 100%;
   min-height: 44px;
   padding: 8px 14px;
@@ -729,6 +729,14 @@ tr.best td { background: var(--accent-soft); }
 }
 .switch:checked { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .switch:checked::after { transform: translateX(19px); }
+
+/* ---------- pantalla de entrada ---------- */
+.locked .nav, .locked .fab, .locked .topbar, .locked .demo-banner { display: none !important; }
+.locked .main { padding-bottom: 24px; }
+@media (min-width: 900px) { .locked .app { display: block; } }
+.auth { min-height: calc(100vh - 60px); display: grid; place-items: center; }
+.auth-card { width: 100%; max-width: 420px; gap: 18px; padding: 24px; }
+.auth-card h1 { font-size: 1.6rem; }
 
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 11px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--glass-border); font-size: 0.84rem; }

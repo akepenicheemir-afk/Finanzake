@@ -34,36 +34,66 @@ Las proyecciones son estimaciones: tu banco puede calcular intereses, IVA y pago
 
 La app se abre vacía, lista para tus datos. Elige tu moneda y sigue los **Primeros pasos** de Inicio: tu cuenta o efectivo, tus tarjetas y préstamos (opcionales) y tu primer movimiento. Si quieres ver cómo funciona antes, usa *Ver con datos de ejemplo* y luego *Empezar desde cero*.
 
-### En tu computadora
+### Publicarla en Vercel con Neon (recomendado)
 
-```bash
-python3 -m http.server 8000
-# abre http://localhost:8000
-```
+Así tus datos viven en una base de datos Postgres de Neon, protegidos con contraseña, y los ves igual en el teléfono y en la computadora.
 
-### Publicarla con GitHub Pages
+1. Entra a [vercel.com](https://vercel.com) con tu cuenta de GitHub.
+2. **Add New → Project**, importa el repositorio **Finanzake**. En *Framework Preset* deja **Other**, sin comandos de build. Pulsa **Deploy**.
+3. En el proyecto: **Storage → Create Database → Neon**. Acepta, elige la región más cercana y conecta la base al proyecto. Esto crea la variable `DATABASE_URL`.
+4. **Settings → Environment Variables**: agrega `APP_PASSWORD` con tu contraseña (mínimo 8 caracteres; mejor 12 o más). Opcional: `SESSION_SECRET` con un texto largo al azar.
+5. **Deployments**, menú `⋯` del último despliegue, **Redeploy**, para que tome las variables.
+6. Abre `https://<tu-proyecto>.vercel.app`, entra con tu contraseña y, en Chrome de Android, usa **⋮ → Instalar app**.
+
+Para cambiar la contraseña, edita `APP_PASSWORD` y vuelve a desplegar: las sesiones abiertas se cierran.
+
+**Cómo funciona**
+- La app llama a funciones en `/api` que guardan tus datos en la tabla `fz_state` de Neon. Las tablas se crean solas la primera vez.
+- Cada vez que guardas, la versión anterior pasa a `fz_state_history` (se conservan las últimas 60). Se pueden restaurar desde *Ajustes → Versiones guardadas*.
+- La sesión es una cookie `HttpOnly` firmada que dura 30 días. Tras 8 contraseñas incorrectas en 15 minutos se bloquean los intentos desde esa red.
+- Si guardas desde dos dispositivos a la vez, la app te pregunta qué versión conservar.
+- Sin internet sigue funcionando con la copia del dispositivo y sube los cambios al reconectar.
+
+### Publicarla con GitHub Pages (sin servidor)
 
 1. En GitHub: *Settings → Pages → Build and deployment → Deploy from a branch*.
 2. Elige la rama y la carpeta `/ (root)`.
-3. Abre la dirección que te da GitHub desde tu teléfono y usa *Agregar a pantalla de inicio* para instalarla.
+3. Abre la dirección desde tu teléfono y usa *Agregar a pantalla de inicio*.
+
+En este modo los datos se guardan solo en ese dispositivo.
+
+### En tu computadora
+
+```bash
+npm install
+# con un Postgres local:
+FZ_TEST_PG=postgresql://usuario@localhost:5432/finanzake APP_PASSWORD=una-clave-larga npm run dev
+# con tu base de Neon:
+DATABASE_URL=postgresql://... APP_PASSWORD=una-clave-larga npm run dev
+```
+
+Abre `http://localhost:3000`. Pruebas de la API: `FZ_TEST_PG=... APP_PASSWORD=... npm run test:api`.
 
 ### Un solo archivo
 
-`node scripts/build-single.mjs` genera `dist/finanzake.html`, la app completa en un archivo que puedes abrir directamente en el navegador.
+`npm run build:single` genera `dist/finanzake.html`, la app completa en un archivo que puedes abrir directamente en el navegador (modo local, sin servidor).
 
 ## Dónde se guardan tus datos
 
-- En la versión normal, en el almacenamiento local de tu navegador (`localStorage`), solo en ese dispositivo. Exporta un respaldo de vez en cuando desde **Ajustes → Respaldo**.
-- Cuando se publica como página en claude.ai, además se guardan en tu cuenta (en una sección privada solo para ti), así que puedes abrirla desde otros dispositivos.
+- **En Vercel con Neon**: en tu base de datos de Neon, más una copia en el dispositivo para usarla sin conexión. Al cerrar sesión se borra la copia del dispositivo.
+- **En GitHub Pages o el archivo suelto**: en el almacenamiento del navegador (`localStorage`), solo en ese dispositivo. Exporta un respaldo de vez en cuando desde *Ajustes → Respaldo*.
+- **Como página en claude.ai**: en tu cuenta de claude.ai, en una sección privada solo para ti.
 
 ## Archivos
 
 ```
 index.html            estructura de la página
 styles.css            estilos (tema claro y oscuro)
-app.js                toda la lógica
+app.js                toda la lógica de la app
 sw.js                 service worker (uso sin conexión)
 manifest.webmanifest  datos para instalarla como app
 icon.svg              ícono
-scripts/build-single.mjs  genera la versión de un solo archivo
+api/                  funciones de Vercel: sesión, entrada, datos e historial (Neon)
+vercel.json           cabeceras de seguridad y caché
+scripts/              servidor local, pruebas de la API y versión de un solo archivo
 ```

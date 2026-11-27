@@ -580,7 +580,7 @@ dl { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .filters select, .filters input { flex: 1 1 160px; min-width: 0; }
 
-input[type="text"], input[type="number"], input[type="date"], input[type="search"], select, textarea {
+input[type="text"], input[type="number"], input[type="date"], input[type="search"], input[type="password"], select, textarea {
   width: 100%;
   min-height: 44px;
   padding: 8px 14px;
@@ -740,6 +740,14 @@ tr.best td { background: var(--accent-soft); }
 }
 .switch:checked { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .switch:checked::after { transform: translateX(19px); }
+
+/* ---------- pantalla de entrada ---------- */
+.locked .nav, .locked .fab, .locked .topbar, .locked .demo-banner { display: none !important; }
+.locked .main { padding-bottom: 24px; }
+@media (min-width: 900px) { .locked .app { display: block; } }
+.auth { min-height: calc(100vh - 60px); display: grid; place-items: center; }
+.auth-card { width: 100%; max-width: 420px; gap: 18px; padding: 24px; }
+.auth-card h1 { font-size: 1.6rem; }
 
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 11px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--glass-border); font-size: 0.84rem; }
@@ -1121,6 +1129,15 @@ async function pushRemote() {
 }
 
 function schedulePush() {
+  if (server) {
+    if (state.demo || authScreen) return;
+    localGen++;
+    sync.pending = true; saveSync();
+    setSync('saving');
+    clearTimeout(serverTimer);
+    serverTimer = setTimeout(() => serverPush(), 800);
+    return;
+  }
   if (!cloud || state.demo) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
@@ -1176,6 +1193,156 @@ async function initCloud() {
     clearTimeout(slow);
     setSync(e && e.code === 'not_granted' ? 'local' : 'error');
   }
+}
+
+/* --- servidor propio (Vercel + Neon) --- */
+const SYNC_KEY = 'finanzake:sync';
+let server = null;      // {} cuando la app corre con su servidor
+let authScreen = null;  // null | 'login' | 'setup'
+let setupInfo = null;
+let sync = { serverAt: 0, pending: false, server: false };
+let serverTimer = null, serverQueue = Promise.resolve(), localGen = 0;
+Object.assign(SYNC_TEXT, { server: 'Guardado en Neon', offline: 'Sin conexión: se guardará al reconectar', conflict: 'Hay cambios en otro dispositivo' });
+function loadSync() { try { Object.assign(sync, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}')); } catch { } }
+function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch { } }
+const fmtDateTime = ms => new Date(ms).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+async function api(path, opts = {}) {
+  const r = await fetch('api/' + path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  let body = null;
+  try { body = await r.json(); } catch { }
+  return { status: r.status, ok: r.ok, body };
+}
+
+/** Detecta si la app corre con su servidor (Vercel). Si no, sigue en modo local. */
+async function initServer() {
+  let info;
+  try {
+    const res = await fetch('api/session', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return false;
+    info = await res.json();
+    if (!info || info.app !== 'finanzake') return false;
+  } catch {
+    if (sync.server) { server = {}; setSync('offline'); }
+    return false;
+  }
+  server = {};
+  sync.server = true; saveSync();
+  if (!info.configured.db || !info.configured.password) { authScreen = 'setup'; setupInfo = info.configured; return true; }
+  if (!info.authed) { authScreen = 'login'; return true; }
+  authScreen = null;
+  await serverPull();
+  return true;
+}
+
+function adoptRemote(remote, at) {
+  state = normalize(remote);
+  state.demo = false;
+  state.updatedAt = at;
+  sync.serverAt = at; sync.pending = false; saveSync();
+  invalidate(); fmtCache.clear(); saveLocal();
+}
+
+async function serverPull() {
+  if (!server || authScreen) return;
+  let r;
+  try { r = await api('state'); } catch { setSync('offline'); return; }
+  if (r.status === 401) { authScreen = 'login'; render(); return; }
+  if (!r.ok || !r.body) { setSync('error'); return; }
+  const { state: remote, updatedAt } = r.body;
+  const localUnsynced = !state.demo && hasData(state) && (sync.pending || sync.serverAt === 0);
+  if (!remote) {
+    sync.serverAt = 0; saveSync();
+    if (localUnsynced) await serverPush(); else setSync('server');
+    return;
+  }
+  if (localUnsynced && updatedAt !== sync.serverAt) { askConflict(remote, updatedAt); return; }
+  if (localUnsynced) { await serverPush(); return; }
+  if (updatedAt !== sync.serverAt || !hasData(state) || state.demo) { adoptRemote(remote, updatedAt); render(); }
+  setSync('server');
+}
+
+function serverPush(force = false) {
+  serverQueue = serverQueue.then(async () => {
+    if (!server || state.demo || authScreen) return;
+    const gen = localGen;
+    setSync('saving');
+    let r;
+    try { r = await api('state', { method: 'PUT', body: JSON.stringify({ state, baseUpdatedAt: sync.serverAt, force }) }); }
+    catch { setSync('offline'); return; }
+    if (r.status === 401) { authScreen = 'login'; render(); return; }
+    if (r.status === 409) {
+      const g = await api('state').catch(() => null);
+      if (g && g.ok && g.body && g.body.state) askConflict(g.body.state, g.body.updatedAt); else setSync('error');
+      return;
+    }
+    if (r.status === 413) { setSync('error'); toast('Tus datos superan el tamaño permitido. Exporta un respaldo y borra movimientos antiguos.'); return; }
+    if (!r.ok || !r.body) { setSync('error'); return; }
+    sync.serverAt = r.body.updatedAt;
+    state.updatedAt = r.body.updatedAt;
+    if (gen === localGen) sync.pending = false;
+    saveSync(); saveLocal();
+    if (sync.pending) schedulePush(); else setSync('server');
+  });
+  return serverQueue;
+}
+
+function askConflict(remote, at) {
+  if ($('#modal-root .conflict')) return;
+  setSync('conflict');
+  const other = normalize(remote);
+  const { sheet, close } = openSheet('Hay cambios en otro dispositivo', `<div class="conflict stack" style="gap:14px">
+    <p>Tus datos se guardaron desde otro dispositivo después de tus últimos cambios aquí. ¿Qué versión conservas?</p>
+    <dl class="kv">
+      <div><dt>En la nube (${esc(fmtDateTime(at))})</dt><dd>${other.transactions.length} movimientos · ${other.accounts.length} cuentas</dd></div>
+      <div><dt>En este dispositivo</dt><dd>${state.transactions.length} movimientos · ${state.accounts.length} cuentas</dd></div>
+    </dl>
+    <p class="small muted">Si conservas la de este dispositivo, la de la nube queda en Ajustes → Versiones guardadas. Si usas la de la nube, los cambios hechos aquí se descartan.</p>
+    <div class="form-actions"><button class="btn" id="cf-local">Conservar la de este dispositivo</button><span class="spacer"></span><button class="btn btn-primary" id="cf-remote">Usar la de la nube</button></div>
+  </div>`);
+  sheet.querySelector('#cf-local').addEventListener('click', () => { close(); serverPush(true).then(() => toast('Se guardó la versión de este dispositivo.')); });
+  sheet.querySelector('#cf-remote').addEventListener('click', () => { close(); adoptRemote(remote, at); render(); setSync('server'); toast('Se cargó la versión de la nube.'); });
+}
+
+async function doLogin() {
+  const btn = $('#login-btn'), err = $('#login-error'), pass = $('#login-pass').value;
+  const fail = m => { err.textContent = m; err.hidden = false; };
+  if (!pass) return fail('Escribe tu contraseña.');
+  btn.disabled = true; btn.textContent = 'Entrando…';
+  let r = null;
+  try { r = await api('login', { method: 'POST', body: JSON.stringify({ password: pass }) }); } catch { }
+  btn.disabled = false; btn.textContent = 'Entrar';
+  if (!r) return fail('No hay conexión con el servidor. Revisa tu internet.');
+  if (r.ok) { authScreen = null; await serverPull(); route(); return; }
+  if (r.status === 429) return fail(`Demasiados intentos. Espera ${r.body?.retryInMinutes || 15} minutos e inténtalo de nuevo.`);
+  if (r.status === 401) { const left = r.body?.remaining; return fail(`Contraseña incorrecta.${left !== undefined && left <= 3 ? ` Te quedan ${left} intentos antes de un bloqueo de 15 minutos.` : ''}`); }
+  return fail('No se pudo entrar. Intenta de nuevo en un momento.');
+}
+
+const BRAND_SVG = '<svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V3"/></svg>';
+function authHTML() {
+  if (authScreen === 'setup') {
+    const item = (ok, title, how) => `<div class="row"><span class="row-icon${ok ? ' t-ingreso' : ''}" aria-hidden="true">${ok ? '✓' : '!'}</span><span class="row-main"><strong style="display:block">${title}</strong><span class="small muted">${ok ? 'Listo' : how}</span></span></div>`;
+    return `<div class="auth"><section class="panel auth-card">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">${BRAND_SVG}</span><span class="brand-name">Finanzake</span></div>
+      <div><h1>Falta terminar la configuración</h1><p class="muted">La app ya está publicada, pero el servidor necesita esto en Vercel:</p></div>
+      <div class="list">
+        ${item(setupInfo?.db, 'Base de datos Neon', 'En tu proyecto de Vercel: Storage → Create Database → Neon, y conéctala al proyecto. Eso crea DATABASE_URL.')}
+        ${item(setupInfo?.password, 'Contraseña de la app', 'Settings → Environment Variables → agrega APP_PASSWORD con tu contraseña (mínimo 8 caracteres).')}
+      </div>
+      <p class="small muted">Después ve a Deployments, abre el menú del último despliegue y elige Redeploy.</p>
+      <button class="btn btn-primary" data-action="server-recheck">Revisar de nuevo</button>
+    </section></div>`;
+  }
+  return `<div class="auth"><section class="panel auth-card">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">${BRAND_SVG}</span><span class="brand-name">Finanzake</span></div>
+    <div><h1>Entrar</h1><p class="muted">Escribe tu contraseña para ver tus finanzas.</p></div>
+    <form id="login-form" class="form" novalidate>
+      <div class="field"><label for="login-pass">Contraseña</label><input id="login-pass" type="password" autocomplete="current-password" enterkeyhint="go"></div>
+      <p class="form-error" id="login-error" hidden></p>
+      <button class="btn btn-primary" type="submit" id="login-btn">Entrar</button>
+    </form>
+  </section></div>`;
 }
 
 /* =========================================================
@@ -1692,6 +1859,13 @@ function txRow(t) {
 const VIEWS = { inicio: viewInicio, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
+  document.body.classList.toggle('locked', !!authScreen);
+  if (authScreen) {
+    $('#view').innerHTML = authHTML();
+    $('#demo-banner').hidden = true;
+    setTimeout(() => $('#login-pass')?.focus(), 30);
+    return;
+  }
   const gated = MODULES[ui.view] && !mod(ui.view);
   const fn = gated ? () => moduleOffView(ui.view) : VIEWS[ui.view] || viewInicio;
   $('#view').innerHTML = fn();
@@ -2299,11 +2473,19 @@ function planResultHTML(debts, budget, method) {
 /* ---------- Ajustes ---------- */
 function viewAjustes() {
   const k = calc();
-  const cloudNote = cloud ? 'Tus datos se guardan en tu cuenta y en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Exporta un respaldo de vez en cuando.';
+  const cloudNote = server ? 'Tus datos se guardan en tu base de datos Neon y quedan en este dispositivo para usarlos sin conexión.' : cloud ? 'Tus datos se guardan en tu cuenta y en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Exporta un respaldo de vez en cuando.';
   return `
   <div class="page-head"><div><h1>Ajustes</h1><p>${esc(cloudNote)}</p></div></div>
   ${modulesPanel('Secciones extra. Apagarlas solo las oculta: tus datos se conservan.')}
   <div class="grid-2">
+    ${server ? `<section class="panel">
+      <div class="panel-head"><div><h2>Tu cuenta</h2><p>${sync.pending ? 'Hay cambios por subir a Neon.' : sync.serverAt ? `Última vez guardado en Neon: ${esc(fmtDateTime(sync.serverAt))}.` : 'Aún no hay datos guardados en Neon.'}</p></div></div>
+      <div class="btn-row">
+        <button class="btn" data-action="versions">Versiones guardadas</button>
+        <button class="btn btn-danger" data-action="logout">Cerrar sesión</button>
+      </div>
+      <p class="small muted">Cada vez que guardas, la versión anterior se conserva (las últimas 60) por si necesitas regresar a ella. Al cerrar sesión se borra la copia de este dispositivo; tus datos siguen en Neon.</p>
+    </section>` : ''}
     <section class="panel">
       <div class="panel-head"><h2>Cuentas</h2><button class="btn btn-sm" data-action="acc-new">Agregar cuenta</button></div>
       ${state.accounts.length ? `<div class="list">${state.accounts.map(a => `<button class="row" data-action="acc-edit" data-id="${esc(a.id)}"><span class="row-main"><span class="row-title" style="display:block">${esc(a.name)}</span><span class="row-sub" style="display:block">${esc(ACC_KINDS[a.kind] || 'Cuenta')}</span></span><span class="row-amount">${esc(money(k.acc[a.id] ?? 0))}</span></button>`).join('')}</div>` : '<p class="muted">Aún no tienes cuentas.</p>'}
@@ -2817,6 +2999,35 @@ const actions = {
     commit(`Se borró el valor del ${fmtDate(d.date)}`);
   },
   'mod-on': d => setModule(d.module, true),
+  'server-recheck': () => { $('#view').innerHTML = '<div class="empty">Revisando…</div>'; initServer().then(() => route()); },
+  'logout': async () => {
+    if (sync.pending) await serverPush();
+    try { await api('logout', { method: 'POST' }); } catch { }
+    try { localStorage.removeItem(KEY); } catch { }
+    sync = { serverAt: 0, pending: false, server: true }; saveSync();
+    state = emptyState(); invalidate();
+    authScreen = 'login'; render();
+  },
+  'versions': async () => {
+    let r = null;
+    try { r = await api('history'); } catch { }
+    if (!r || !r.ok) { toast('No se pudieron cargar las versiones. Revisa tu conexión.'); return; }
+    const list = r.body.versions || [];
+    openSheet('Versiones guardadas', list.length ? `<p class="small muted">Restaurar una versión no borra la actual: la actual pasa a esta lista.</p>
+      <div class="list">${list.map(v => `<div class="row">
+        <span class="row-main"><span class="row-title" style="display:block">${esc(fmtDateTime(v.updatedAt))}</span>
+        <span class="row-sub" style="display:block">${v.transactions} movimientos · ${v.accounts} cuentas · ${v.cards} tarjetas · ${v.loans} préstamos</span></span>
+        <button class="btn btn-sm" data-action="version-restore" data-id="${v.id}" data-close>Restaurar</button></div>`).join('')}</div>`
+      : '<p class="muted">Todavía no hay versiones anteriores. Se crean cada vez que guardas un cambio.</p>');
+  },
+  'version-restore': async d => {
+    if (sync.pending) await serverPush();
+    let r = null;
+    try { r = await api('history', { method: 'POST', body: JSON.stringify({ id: Number(d.id) }) }); } catch { }
+    if (!r || !r.ok) { toast('No se pudo restaurar esa versión.'); return; }
+    await serverPull();
+    toast('Versión restaurada');
+  },
   'setup-done': () => { state.settings.setupDone = true; commit(); },
   'budget-edit': () => budgetForm(),
   'debt-tab': d => { ui.debtTab = d.tab; saveUI(); render(); },
@@ -2899,6 +3110,7 @@ document.addEventListener('change', e => {
   }
 });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'login-form') { e.preventDefault(); doLogin(); return; }
   if (e.target.id !== 'cat-form') return;
   e.preventDefault();
   const name = $('#cat-name').value.trim();
@@ -2925,11 +3137,25 @@ addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout((
 
 function start() {
   loadUI();
+  loadSync();
   const local = loadLocal();
   // arranca vacía y lista para tus datos; un ejemplo que nunca se editó no se conserva
   state = local && !(local.demo && !local.updatedAt) ? normalize(local) : emptyState();
-  route();
-  initCloud();
+  if (window.claude && typeof window.claude.use === 'function') {
+    route();
+    initCloud();
+  } else {
+    // con servidor (Vercel + Neon) no se muestran datos hasta confirmar la sesión
+    if (sync.server) $('#view').innerHTML = '<div class="empty">Cargando…</div>'; else route();
+    initServer().then(() => route());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && server && !authScreen) { if (sync.pending) serverPush(); else serverPull(); }
+    });
+    addEventListener('online', () => {
+      if (server && !authScreen) { if (sync.pending) serverPush(); else serverPull(); }
+      else if (sync.server && !server) initServer().then(() => route());
+    });
+  }
   // pide al navegador no borrar los datos de la app cuando le falte espacio
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => { }); } catch { }
   if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {

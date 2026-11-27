@@ -1,5 +1,5 @@
 /* Service worker: guarda la app para usarla sin conexión. */
-const CACHE = 'finanzake-v7';
+const CACHE = 'finanzake-v8';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
@@ -14,6 +14,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  // tus datos (/api) nunca se guardan en la caché: siempre van directo al servidor
+  if (url.origin === location.origin && url.pathname.includes('/api/')) return;
   if (url.origin !== location.origin) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();
@@ -23,8 +25,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   e.respondWith(fetch(e.request).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy));
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./index.html'))));
 });
