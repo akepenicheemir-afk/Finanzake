@@ -1,0 +1,14 @@
+{
+  "name": "Finanzake",
+  "short_name": "Finanzake",
+  "description": "Finanzas personales: ingresos, gastos, presupuesto, ahorro, tarjetas de crédito y préstamos.",
+  "lang": "es",
+  "start_url": "./#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f3",
+  "theme_color": "#0b7a5a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

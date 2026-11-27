@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finanzake</title>
+<meta name="description" content="Finanzas personales: ingresos, gastos, presupuestos, ahorro, tarjetas de crédito y préstamos.">
+<meta name="theme-color" content="#0b7a5a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!--APP-->
+<div class="app">
+  <nav class="nav" aria-label="Secciones">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V3"/></svg></span>
+      <span class="brand-name">Finanzake</span>
+    </div>
+    <a href="#inicio" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a>
+    <a href="#movimientos" data-nav="movimientos"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Movimientos</span></a>
+    <a href="#presupuesto" data-nav="presupuesto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span>Presupuesto</span></a>
+    <a href="#ahorro" data-nav="ahorro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Ahorro</span></a>
+    <a href="#deudas" data-nav="deudas"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Deudas</span></a>
+    <a href="#ajustes" data-nav="ajustes" class="nav-settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Ajustes</span></a>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand brand-mobile">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9m5 10V5m5 14v-7m5 7V3"/></svg></span>
+          <span class="brand-name">Finanzake</span>
+        </div>
+        <div class="month-switch" id="month-switch">
+          <button class="icon-btn" data-action="month-prev" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button class="month-label" data-action="month-today" id="month-label" title="Volver al mes actual">—</button>
+          <button class="icon-btn" data-action="month-next" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+        <span class="sync" id="sync" data-state="local">Guardado en este dispositivo</span>
+        <a class="icon-btn settings-mobile" href="#ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
+      </div>
+    </header>
+
+    <div class="demo-banner" id="demo-banner" hidden>
+      <p><strong>Estás viendo datos de ejemplo.</strong> Explora la app y, cuando quieras, empieza con tus propias cifras.</p>
+      <div class="demo-actions">
+        <button class="btn btn-primary" data-action="demo-clear">Empezar desde cero</button>
+        <button class="btn btn-ghost" data-action="demo-keep">Conservar y editar</button>
+      </div>
+    </div>
+
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<button class="fab" data-action="tx-new" aria-label="Registrar movimiento"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Registrar</span></button>
+<div id="modal-root"></div>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<!--/APP-->
+<script src="app.js"></script>
+</body>
+</html>
