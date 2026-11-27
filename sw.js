@@ -1,5 +1,5 @@
 /* Service worker: guarda la app para usarla sin conexión. */
-const CACHE = 'finanzake-v1';
+const CACHE = 'finanzake-v2';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

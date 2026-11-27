@@ -119,13 +119,13 @@ function demoState() {
   ];
   s.cards = [
     { id: id.oro, name: 'Tarjeta Oro', bank: 'Banco Norte', limit: 45000, initial: 14800, apr: 42, cutDay: 5, payDay: 25, minPct: 5, since },
-    { id: id.dep, name: 'Tarjeta departamental', bank: 'Tienda Central', limit: 15000, initial: 7200, apr: 58, cutDay: 18, payDay: 8, minPct: 6, since },
+    { id: id.dep, name: 'Tarjeta departamental', bank: 'Tienda Central', limit: 15000, initial: 9800, apr: 58, cutDay: 18, payDay: 8, minPct: 6, since },
   ];
   s.loans = [
     { id: id.auto, name: 'Crédito automotriz', lender: 'Financiera Sur', original: 240000, initial: 172000, apr: 13.5, payment: 5900, payDay: 10, since },
   ];
   s.goals = [
-    { id: id.emerg, name: 'Fondo de emergencia', target: 60000, initial: 16000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 12, 1)), kind: 'emergencia', since },
+    { id: id.emerg, name: 'Fondo de emergencia', target: 60000, initial: 8000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 12, 1)), kind: 'emergencia', since },
     { id: id.viaje, name: 'Viaje de verano', target: 25000, initial: 4000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 7, 15)), kind: 'meta', since },
   ];
   s.budgets = { Vivienda: 9500, Supermercado: 5500, Restaurantes: 2200, Transporte: 2200, Servicios: 1800, Entretenimiento: 1200, Suscripciones: 450, Ropa: 1000 };
@@ -159,9 +159,9 @@ function demoState() {
     add(D(26), 'gasto', r(250, 520), 'Cafetería', 'Restaurantes', A(id.efectivo));
     add(D(13), 'gasto', r(280, 520), 'Cine', 'Entretenimiento', A(id.efectivo));
     add(D(27), 'gasto', r(300, 600), 'Concierto', 'Entretenimiento', A(id.efectivo));
-    if (i % 2 === 1) add(D(14), 'gasto', r(900, 1700), 'Ropa de temporada', 'Ropa', C(id.dep));
+    add(D(14), 'gasto', r(1100, 1700), i % 2 ? 'Ropa de temporada' : 'Zapatos', 'Ropa', C(id.dep));
     if (i === 2) add(D(22), 'gasto', 1350, 'Consulta médica', 'Salud', A(id.nomina));
-    add(D(7), 'pago_tarjeta', 1800, 'Pago tarjeta departamental', '', A(id.nomina), C(id.dep));
+    add(D(7), 'pago_tarjeta', 1500, 'Pago tarjeta departamental', '', A(id.nomina), C(id.dep));
     add(D(24), 'pago_tarjeta', 4500, 'Pago Tarjeta Oro', '', A(id.nomina), C(id.oro));
     add(D(10), 'pago_prestamo', 5900, 'Mensualidad del auto', '', A(id.nomina), 'loan:' + id.auto);
     add(D(16), 'aporte', 2000, 'Ahorro quincenal', '', A(id.nomina), 'goal:' + id.emerg);
@@ -312,18 +312,22 @@ const currencySymbol = () => { try { return nf(0).formatToParts(0).find(p => p.t
    Cálculos financieros
    ========================================================= */
 let cache = null;
-function invalidate() { cache = null; }
+function invalidate() { cache = null; healthCache = {}; }
 
 const ref = (kind, id) => `${kind}:${id}`;
 const splitRef = r => { const i = String(r || '').indexOf(':'); return i < 0 ? ['', ''] : [r.slice(0, i), r.slice(i + 1)]; };
 
-/** Saldos de cuentas, metas, tarjetas y préstamos hasta una fecha (inclusive). */
-function balancesAt(upTo) {
+/** Saldos de cuentas, metas, tarjetas y préstamos hasta una fecha (inclusive).
+ *  Con `cut`, solo cuenta lo que ya estaba registrado en esa fecha (para comparar periodos sin
+ *  confundir "registré una deuda nueva" con "mi deuda subió"). */
+function balancesAt(upTo, cut) {
   const acc = {}, goal = {}, card = {}, loanPays = {};
-  state.accounts.forEach(a => { acc[a.id] = (!upTo || !a.since || a.since <= upTo) ? (+a.initial || 0) : 0; });
-  state.goals.forEach(g => { goal[g.id] = (!upTo || !g.since || g.since <= upTo) ? (+g.initial || 0) : 0; });
-  state.cards.forEach(c => { card[c.id] = (!upTo || !c.since || c.since <= upTo) ? (+c.initial || 0) : 0; });
-  state.loans.forEach(l => { loanPays[l.id] = []; });
+  const exists = x => !upTo || !x.since || x.since <= upTo;
+  const keep = x => !cut || !x.since || x.since <= cut;
+  state.accounts.filter(keep).forEach(a => { acc[a.id] = exists(a) ? (+a.initial || 0) : 0; });
+  state.goals.filter(keep).forEach(g => { goal[g.id] = exists(g) ? (+g.initial || 0) : 0; });
+  state.cards.filter(keep).forEach(c => { card[c.id] = exists(c) ? (+c.initial || 0) : 0; });
+  state.loans.filter(keep).forEach(l => { loanPays[l.id] = []; });
   for (const t of state.transactions) {
     if (upTo && t.date > upTo) continue;
     const amt = +t.amount || 0;
@@ -337,7 +341,7 @@ function balancesAt(upTo) {
     if (tk === 'loan' && tid in loanPays) loanPays[tid].push(t);
   }
   const loan = {};
-  state.loans.forEach(l => { loan[l.id] = loanRun(l, loanPays[l.id], upTo); });
+  state.loans.filter(keep).forEach(l => { loan[l.id] = loanRun(l, loanPays[l.id], upTo); });
   return { acc, goal, card, loan };
 }
 
@@ -370,15 +374,15 @@ function calc() {
   return cache;
 }
 
-function netWorthAt(dateISO) {
-  const b = balancesAt(dateISO);
-  return sum(Object.values(b.acc)) + sum(Object.values(b.goal)) - sum(Object.values(b.card).map(v => Math.max(0, v))) - sum(Object.values(b.loan).map(v => v.bal));
-}
+function debtOf(b) { return sum(Object.values(b.card).map(v => Math.max(0, v))) + sum(Object.values(b.loan).map(v => v.bal)); }
+function netWorthOf(b) { return sum(Object.values(b.acc)) + sum(Object.values(b.goal)) - debtOf(b); }
+function netWorthAt(dateISO, cut) { return netWorthOf(balancesAt(dateISO, cut)); }
 
-function monthStats(key) {
+const monthStats = key => statsRange(`${key}-01`, `${key}-31`);
+function statsRange(from, to) {
   const r = { income: 0, expense: 0, saved: 0, debtPaid: 0, byCat: {}, incByCat: {}, count: 0 };
   for (const t of state.transactions) {
-    if (!t.date.startsWith(key)) continue;
+    if (t.date < from || t.date > to) continue;
     r.count++;
     const a = +t.amount || 0;
     if (t.type === 'ingreso') { r.income += a; r.incByCat[t.category || 'Sin categoría'] = (r.incByCat[t.category || 'Sin categoría'] || 0) + a; }
@@ -391,6 +395,18 @@ function monthStats(key) {
   r.rate = r.income > 0 ? r.net / r.income : null;
   return r;
 }
+
+const daysAgo = n => { const d = today(); d.setDate(d.getDate() - n); return d; };
+/** Ventana que evalúa el semáforo: el mes elegido o, si es el mes en curso, los últimos 30 días
+ *  (para que el día 3 del mes no salga todo en rojo porque aún no llega la quincena). */
+function windowFor(key) {
+  const cur = mKey(today());
+  if (key > cur) return null;
+  if (key === cur) return { from: iso(daysAgo(29)), to: todayISO(), end: todayISO(), prevEnd: iso(daysAgo(30)), label: 'últimos 30 días', rolling: true };
+  const [y, m] = key.split('-').map(Number);
+  return { from: `${key}-01`, to: iso(new Date(y, m, 0)), end: iso(new Date(y, m, 0)), prevEnd: iso(new Date(y, m - 1, 0)), label: monthLabel(key), rolling: false };
+}
+const avgIncome90 = () => statsRange(iso(daysAgo(89)), todayISO()).income / 3;
 
 function avgMonthlyExpense(n = 3) {
   const cur = mKey(today());
@@ -567,28 +583,205 @@ function entityOptions(kinds) {
   return out;
 }
 
-/* --- alertas --- */
-function buildAlerts() {
-  const out = [];
-  const t = today();
-  state.cards.forEach(c => {
-    const ci = cardInfo(c);
-    if (ci.util >= 0.7) out.push(['crit', 'Utilización alta', `${c.name} usa ${pct(ci.util)} de su línea. Mantenerla debajo de 30% cuida tu historial crediticio.`]);
-    const days = daysBetween(t, ci.nextPay);
-    if (ci.debt > 0 && days <= 5 && ci.paidThisPeriod < ci.minPay) out.push([days <= 2 ? 'crit' : 'serious', days === 0 ? 'Vence hoy' : `Vence en ${days} ${days === 1 ? 'día' : 'días'}`, `Pago de ${c.name}: mínimo ${money(ci.minPay)}, para no generar intereses ${money(ci.debt)}.`]);
-  });
-  state.loans.forEach(l => {
-    const li = loanInfo(l);
-    const days = daysBetween(t, li.nextPay);
-    if (li.bal > 0 && days <= 5 && li.paidThisPeriod < (+l.payment || 0) * 0.99) out.push([days <= 2 ? 'crit' : 'serious', days === 0 ? 'Vence hoy' : `Vence en ${days} ${days === 1 ? 'día' : 'días'}`, `Mensualidad de ${l.name}: ${money(l.payment)}.`]);
-  });
+/* =========================================================
+   Semáforo financiero
+   ========================================================= */
+const LIGHT = { good: 'Verde', warn: 'Amarillo', crit: 'Rojo', none: 'Sin datos' };
+const LIGHT_MSG = { good: 'Vas bien', warn: 'Ponle atención', crit: 'Aquí vas mal', none: 'Faltan datos' };
+const SCORE = { good: 100, warn: 50, crit: 0 };
+const worstOf = list => list.includes('crit') ? 'crit' : list.includes('warn') ? 'warn' : list.includes('good') ? 'good' : 'none';
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money0(Math.abs(n));
+
+function emergencyInfo() {
   const k = calc();
-  state.accounts.forEach(a => { if ((k.acc[a.id] ?? 0) < -0.005) out.push(['crit', 'Saldo negativo', `${a.name} tiene ${money(k.acc[a.id])}. Revisa si falta registrar un ingreso.`]); });
-  const ms = monthStats(mKey(t));
-  Object.entries(state.budgets).forEach(([cat, lim]) => {
-    if (+lim > 0 && (ms.byCat[cat] || 0) > +lim) out.push(['warn', 'Presupuesto excedido', `${cat}: gastaste ${money0(ms.byCat[cat])} de ${money0(lim)} este mes.`]);
-  });
-  return out;
+  const avgExp = avgMonthlyExpense(3);
+  const em = state.goals.filter(g => g.kind === 'emergencia');
+  const fund = em.length ? sum(em.map(g => k.goal[g.id] ?? 0)) : sum(Object.values(k.goal));
+  return { avgExp, fund, coverage: avgExp > 0 ? fund / avgExp : null, flagged: em.length > 0 };
+}
+function savingsFor(w) {
+  if (!w) return { status: 'none' };
+  const s = statsRange(w.from, w.to);
+  if (!(s.income > 0)) return { status: s.expense > 0 ? 'crit' : 'none', s, rate: null };
+  const rate = s.net / s.income;
+  return { status: rate >= 0.2 ? 'good' : rate >= 0.1 ? 'warn' : 'crit', s, rate };
+}
+function budgetFor(key) {
+  const cats = Object.entries(state.budgets).filter(([, v]) => +v > 0);
+  if (!cats.length || key > mKey(today())) return { status: 'none', over: [], near: [] };
+  const ms = monthStats(key);
+  const over = cats.filter(([c, l]) => (ms.byCat[c] || 0) > +l).map(([c, l]) => ({ c, sp: ms.byCat[c], l: +l }));
+  const near = cats.filter(([c, l]) => { const r = (ms.byCat[c] || 0) / +l; return r >= 0.85 && r <= 1; }).map(([c]) => c);
+  const total = sum(cats.map(([, l]) => +l)), spent = sum(cats.map(([c]) => ms.byCat[c] || 0));
+  let progress = 1;
+  if (key === mKey(today())) { const t = today(); progress = t.getDate() / daysInMonth(t.getFullYear(), t.getMonth()); }
+  const fast = progress < 1 && spent > total * progress * 1.1 + 0.01;
+  const status = over.length >= 2 || spent > total ? 'crit' : over.length === 1 || fast ? 'warn' : 'good';
+  return { status, over, near, total, spent, progress, fast };
+}
+/** Tendencia entre el cierre del periodo anterior y el cierre del periodo (solo con lo ya registrado entonces). */
+function trendFor(w, kind) {
+  if (!w) return { status: 'none' };
+  const a = balancesAt(w.prevEnd, w.prevEnd), b = balancesAt(w.end, w.prevEnd);
+  const n = Object.keys(a.acc).length + Object.keys(a.goal).length + Object.keys(a.card).length + Object.keys(a.loan).length;
+  if (!n) return { status: 'none' };
+  if (kind === 'nw') {
+    const from = netWorthOf(a), to = netWorthOf(b), diff = to - from;
+    const flat = Math.max(1, Math.abs(from) * 0.003);
+    return { status: diff > flat ? 'good' : diff < -flat ? 'crit' : 'warn', diff, from, to };
+  }
+  const from = debtOf(a), to = debtOf(b), diff = to - from;
+  if (from < 0.5 && to < 0.5) return { status: 'good', diff: 0, from: 0, to: 0, free: true };
+  const flat = Math.max(1, from * 0.002);
+  return { status: diff < -flat ? 'good' : diff > flat ? 'crit' : 'warn', diff, from, to };
+}
+
+let healthCache = {};
+function health(key = ui.month) {
+  if (healthCache[key]) return healthCache[key];
+  const k = calc();
+  const w = windowFor(key);
+  const cur = mKey(today());
+  const endKey = key > cur ? cur : key;
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(endKey, i - 5));
+  const items = [];
+  const add = o => items.push(o);
+  const inc = avgIncome90();
+  const cards = state.cards.map(c => [c, cardInfo(c)]);
+  const loans = state.loans.map(l => [l, loanInfo(l)]);
+
+  /* ---- Riesgos: tu situación de hoy ---- */
+  if (cards.length) {
+    const limit = sum(cards.map(([, ci]) => ci.limit)), debt = sum(cards.map(([, ci]) => ci.debt));
+    const u = limit ? debt / limit : 0;
+    const worst = cards.reduce((a, b) => (b[1].util > a[1].util ? b : a));
+    let status = u < 0.3 ? 'good' : u < 0.6 ? 'warn' : 'crit';
+    if (worst[1].util >= 0.9) status = 'crit';
+    else if (status === 'good' && worst[1].util >= 0.6) status = 'warn';
+    const toPay = sum(cards.map(([, ci]) => Math.max(0, ci.debt - ci.limit * 0.3)));
+    add({ id: 'util', group: 'riesgo', name: 'Uso de tarjetas', value: pct(u), status, link: '#deudas',
+      detail: `Debes ${money0(debt)} de ${money0(limit)} de línea. La más usada es ${worst[0].name} (${pct(worst[1].util)}).`,
+      tip: toPay > 0 ? `Abona ${money0(toPay)} para dejar cada tarjeta debajo de 30% de su línea.` : 'Mantén cada tarjeta debajo de 30% de su línea; cuida tu historial crediticio.',
+      rule: 'Verde menos de 30% · Amarillo 30–60% · Rojo 60% o más, o una tarjeta arriba de 90%' });
+  }
+  const mins = sum(cards.map(([, ci]) => ci.minPay)) + sum(loans.map(([l, li]) => (li.bal > 0.5 ? +l.payment || 0 : 0)));
+  if (cards.length || loans.length) {
+    const base = { id: 'dti', group: 'riesgo', name: 'Carga de deudas', link: '#deudas', rule: 'Pagos mínimos contra ingreso: Verde menos de 20% · Amarillo 20–36% · Rojo más de 36%' };
+    if (mins <= 0.5) add({ ...base, value: '0%', status: 'good', detail: 'No tienes pagos de deuda pendientes.', tip: 'Usa tus tarjetas solo por lo que puedas pagar completo.' });
+    else if (!(inc > 0)) add({ ...base, value: '—', status: 'none', detail: `Pagas ${money0(mins)} al mes en mínimos y mensualidades.`, tip: 'Registra tus ingresos para medir cuánto se llevan tus deudas.' });
+    else {
+      const r = mins / inc;
+      const status = r < 0.2 ? 'good' : r < 0.36 ? 'warn' : 'crit';
+      add({ ...base, value: pct(r), status, detail: `Tus pagos mínimos y mensualidades (${money0(mins)}) son ${pct(r)} de tu ingreso promedio de ${money0(inc)} al mes.`,
+        tip: status === 'good' ? 'Tienes margen. Evita sumar deudas nuevas.' : 'No tomes deuda nueva y usa el plan de pago para liquidar primero la más cara.' });
+    }
+  }
+  const intMonth = sum(cards.map(([, ci]) => ci.monthlyInterest)) + sum(loans.map(([l, li]) => li.bal * (+l.apr || 0) / 1200));
+  if (intMonth > 0.5) {
+    const priciest = [...cards.filter(([, ci]) => ci.debt > 0.5).map(([c]) => c), ...loans.filter(([, li]) => li.bal > 0.5).map(([l]) => l)].sort((a, b) => (+b.apr || 0) - (+a.apr || 0))[0];
+    const base = { id: 'interest', group: 'riesgo', name: 'Costo de intereses', value: `${money0(intMonth)}/mes`, link: '#deudas', rule: 'Intereses contra ingreso: Verde menos de 5% · Amarillo 5–10% · Rojo más de 10%' };
+    const tip = priciest ? `Lo más caro es ${priciest.name} (${+priciest.apr || 0}% anual): ahí rinde más cada peso extra.` : '';
+    if (!(inc > 0)) add({ ...base, status: 'none', detail: `Pagas cerca de ${money0(intMonth)} al mes en intereses.`, tip });
+    else { const r = intMonth / inc; add({ ...base, status: r < 0.05 ? 'good' : r < 0.1 ? 'warn' : 'crit', detail: `Pagas cerca de ${money0(intMonth)} al mes en intereses, ${pct(r, 1)} de tu ingreso.`, tip }); }
+  }
+  const em = emergencyInfo();
+  {
+    const base = { id: 'emergency', group: 'riesgo', name: 'Fondo de emergencia', link: '#ahorro', rule: 'Verde 3 meses de gastos o más · Amarillo 1–3 meses · Rojo menos de 1 mes' };
+    if (em.coverage === null) add({ ...base, value: '—', status: 'none', detail: 'Aún no hay gastos registrados para calcularlo.', tip: 'Registra tus gastos de un mes.' });
+    else {
+      const c = em.coverage;
+      add({ ...base, value: `${c.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ${c >= 0.95 && c < 1.05 ? 'mes' : 'meses'}`, status: c >= 3 ? 'good' : c >= 1 ? 'warn' : 'crit',
+        detail: `Tienes ${money0(em.fund)} ${em.flagged ? 'en tu fondo de emergencia' : 'en metas de ahorro'}; tus gastos promedian ${money0(em.avgExp)} al mes.`,
+        tip: c < 3 ? `Te faltan ${money0(em.avgExp * 3 - em.fund)} para cubrir 3 meses.` : 'Bien cubierto. El siguiente objetivo son 6 meses.' });
+    }
+  }
+  if (cards.length || loans.length) {
+    const up = upcomingPayments().filter(u => !u.paid);
+    const urgent = up.filter(u => u.days <= 2), soon = up.filter(u => u.days <= 7);
+    const next = up[0];
+    add({ id: 'dues', group: 'riesgo', name: 'Pagos próximos', link: '#deudas', status: urgent.length ? 'crit' : soon.length ? 'warn' : 'good',
+      value: up.length ? `${up.length} ${up.length === 1 ? 'pendiente' : 'pendientes'}` : 'Al corriente',
+      detail: next ? `El siguiente es ${next.name}, vence ${dueText(next.date)}.` : 'No tienes pagos pendientes en los próximos 31 días.',
+      tip: urgent.length ? `Paga ya ${urgent.map(u => u.name).join(' y ')} para evitar recargos e intereses.` : soon.length ? 'Programa estos pagos esta semana.' : 'Sigue pagando antes de la fecha límite.',
+      rule: 'Verde nada vence en 7 días · Amarillo vence en 3 a 7 días · Rojo vence en 2 días o menos' });
+  }
+  if (state.accounts.length) {
+    const neg = state.accounts.filter(a => (k.acc[a.id] ?? 0) < -0.005);
+    const liquid = sum(state.accounts.map(a => Math.max(0, k.acc[a.id] ?? 0)));
+    const need = em.avgExp * 0.25;
+    add({ id: 'cash', group: 'riesgo', name: 'Dinero disponible', value: money0(liquid), link: '#inicio',
+      status: neg.length ? 'crit' : liquid < need ? 'warn' : 'good',
+      detail: neg.length ? `En negativo: ${neg.map(a => a.name).join(', ')}.` : `Tienes ${money0(liquid)} en tus cuentas, fuera de tus metas.`,
+      tip: neg.length ? 'Registra el ingreso que falta o transfiere para cubrir ese saldo.' : liquid < need ? 'Te alcanza para menos de una semana de gastos.' : 'Tienes para tus gastos inmediatos.',
+      rule: 'Verde al menos una semana de gastos · Amarillo menos de una semana · Rojo alguna cuenta en negativo' });
+  }
+
+  /* ---- Progreso: cómo vas en el periodo, con historial ---- */
+  const hist = fn => months.map(m => [m, fn(m)]);
+  {
+    const sv = savingsFor(w);
+    const s = sv.s;
+    add({ id: 'savings', group: 'progreso', name: 'Tasa de ahorro', link: '#movimientos', status: sv.status,
+      value: sv.rate === null || sv.rate === undefined ? '—' : pct(sv.rate),
+      detail: s && (s.income || s.expense) ? `Ingresaste ${money0(s.income)} y gastaste ${money0(s.expense)} (${w.label}).` : 'Sin ingresos ni gastos en este periodo.',
+      tip: sv.rate === null || sv.rate === undefined ? 'Registra tus ingresos y gastos.' : sv.rate < 0.2 ? `Para llegar a 20% necesitas gastar ${money0(s.expense - s.income * 0.8)} menos.` : 'Excelente. Lleva ese excedente a tus metas o a tus deudas.',
+      rule: 'Lo que te queda de tus ingresos: Verde 20% o más · Amarillo 10–20% · Rojo menos de 10%',
+      history: hist(m => savingsFor(windowFor(m)).status) });
+  }
+  {
+    const b = budgetFor(key);
+    const base = { id: 'budget', group: 'progreso', name: 'Presupuesto', link: '#presupuesto', rule: 'Verde todo dentro del límite · Amarillo una categoría excedida o gasto más rápido que el mes · Rojo dos o más excedidas o el total excedido' };
+    if (b.status === 'none') add({ ...base, status: 'none', value: '—', detail: 'No tienes límites definidos para este mes.', tip: 'Define cuánto quieres gastar por categoría en Presupuesto.' });
+    else add({ ...base, status: b.status,
+      value: b.over.length ? `${b.over.length} ${b.over.length === 1 ? 'excedida' : 'excedidas'}` : pct(b.total ? b.spent / b.total : 0),
+      detail: `Llevas ${money0(b.spent)} de ${money0(b.total)} presupuestados en ${monthLabel(key)}${b.progress < 1 ? `, con ${pct(b.progress)} del mes transcurrido` : ''}.`,
+      tip: b.over.length ? `Te pasaste en ${b.over.map(o => `${o.c} (+${money0(o.sp - o.l)})`).join(', ')}.` : b.fast ? 'Vas gastando más rápido de lo que avanza el mes.' : b.near.length ? `Casi al límite: ${b.near.join(', ')}.` : 'Todas tus categorías van dentro del límite.',
+      history: hist(m => budgetFor(m).status) });
+  }
+  if (state.goals.length) {
+    const rated = state.goals.map(g => {
+      const gi = goalInfo(g);
+      const st = gi.remaining <= 0 ? 'good' : gi.monthsLeft !== null && gi.monthsLeft <= 0 ? 'crit' : gi.perMonth !== null && !(gi.pace >= gi.perMonth * 0.95) ? 'warn' : 'good';
+      return { g, gi, st };
+    });
+    const ok = rated.filter(r => r.st === 'good').length;
+    const behind = rated.filter(r => r.st !== 'good').sort((a, b) => (a.st === 'crit' ? -1 : 1) - (b.st === 'crit' ? -1 : 1));
+    const first = behind[0];
+    add({ id: 'goals', group: 'progreso', name: 'Metas de ahorro', link: '#ahorro', status: worstOf(rated.map(r => r.st)),
+      value: `${ok} de ${rated.length} a tiempo`,
+      detail: `Llevas ${money0(sum(rated.map(r => r.gi.saved)))} de ${money0(sum(rated.map(r => r.gi.target)))} en tus metas.`,
+      tip: !first ? 'Todas tus metas van al ritmo necesario.' : first.st === 'crit' ? `${first.g.name} pasó su fecha sin completarse: ajusta la fecha o la meta.` : `${first.g.name}: aparta ${money0(first.gi.perMonth)} al mes (hoy apartas ${money0(Math.max(0, first.gi.pace))}).`,
+      rule: 'Verde todas a tiempo · Amarillo alguna atrasada · Rojo alguna venció sin completarse' });
+  }
+  {
+    const t = trendFor(w, 'nw');
+    add({ id: 'nw', group: 'progreso', name: 'Patrimonio neto', link: '#inicio', status: t.status,
+      value: t.status === 'none' ? '—' : signed(t.diff),
+      detail: t.status === 'none' ? 'Necesita al menos un mes de historial desde que registraste tus cuentas.' : `Pasó de ${money0(t.from)} a ${money0(t.to)} (${w.label}).`,
+      tip: t.status === 'crit' ? 'Bajó: gastaste más de lo que ingresaste o tus deudas crecieron. Revisa tus gastos más grandes.' : t.status === 'good' ? 'Sube: lo que tienes menos lo que debes va en aumento.' : t.status === 'warn' ? 'Sin cambios este periodo.' : 'Vuelve en unas semanas.',
+      rule: 'Verde sube · Amarillo sin cambio · Rojo baja',
+      history: hist(m => trendFor(windowFor(m), 'nw').status) });
+  }
+  if (cards.length || loans.length) {
+    const t = trendFor(w, 'debt');
+    add({ id: 'debt', group: 'progreso', name: 'Reducción de deuda', link: '#deudas', status: t.status,
+      value: t.status === 'none' ? '—' : t.free ? 'Sin deuda' : signed(t.diff),
+      detail: t.status === 'none' ? 'Necesita al menos un mes de historial desde que registraste tus deudas.' : t.free ? 'No tienes deudas.' : `Tu deuda pasó de ${money0(t.from)} a ${money0(t.to)} (${w.label}).`,
+      tip: t.status === 'crit' ? 'Subió: tus compras con tarjeta superaron lo que pagaste.' : t.status === 'good' ? (t.free ? 'Sigue así.' : `Bajaste ${money0(-t.diff)}. Sigue así.`) : t.status === 'warn' ? 'No se movió: abona más que el mínimo.' : 'Vuelve en unas semanas.',
+      rule: 'Verde baja · Amarillo sin cambio · Rojo sube',
+      history: hist(m => trendFor(windowFor(m), 'debt').status) });
+  }
+
+  const rated = items.filter(i => i.status !== 'none');
+  const score = rated.length ? Math.round(sum(rated.map(i => SCORE[i.status])) / rated.length) : null;
+  const reds = items.filter(i => i.status === 'crit'), yellows = items.filter(i => i.status === 'warn'), greens = items.filter(i => i.status === 'good');
+  const status = score === null ? 'none' : reds.length >= 2 || score < 45 ? 'crit' : reds.length === 1 || score < 75 ? 'warn' : 'good';
+  const names = l => l.map(i => i.name.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' y $1');
+  const headline = status === 'none' ? 'Registra tus datos para encender el semáforo.'
+    : status === 'good' ? 'Vas bien. Sigue así.'
+    : status === 'crit' ? `Mira aquí: vas mal en ${names(reds.length ? reds : yellows.slice(0, 2))}.`
+    : reds.length ? `Mira aquí: ${names(reds)} está en rojo.` : `Vas bien, pero cuida ${names(yellows.slice(0, 2))}.`;
+  return (healthCache[key] = { items, score, status, reds, yellows, greens, w, headline, months });
 }
 
 /* =========================================================
@@ -679,6 +872,14 @@ function drawCharts() {
 const tile = (label, value, sub = '', cls = '') => `<div class="tile ${cls}"><div class="tile-label">${label}</div><div class="tile-value">${value}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
 const pill = (kind, text) => `<span class="pill ${kind}">${esc(text)}</span>`;
 const meter = (ratio, kind = '') => `<div class="meter ${kind}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(clamp(ratio, 0, 1) * 100)}"><span style="width:${(clamp(ratio, 0, 1) * 100).toFixed(1)}%"></span></div>`;
+const lampHTML = (status, size = '') => `<span class="semaforo ${size}" role="img" aria-label="Semáforo en ${LIGHT[status]}"><span class="lamp rojo${status === 'crit' ? ' on' : ''}"></span><span class="lamp amarillo${status === 'warn' ? ' on' : ''}"></span><span class="lamp verde${status === 'good' ? ' on' : ''}"></span></span>`;
+const luz = s => `<span class="luz ${s}" aria-hidden="true"></span><span class="sr">${LIGHT[s]}</span>`;
+function semStrip(ids) {
+  const h = health();
+  const its = ids.map(id => h.items.find(i => i.id === id)).filter(Boolean);
+  if (!its.length || !hasData(state)) return '';
+  return `<div class="sem-strip">${its.map(i => `<a class="sem-chip" href="#semaforo" data-tip="${esc(`${i.name}: ${LIGHT[i.status]}\n${i.tip}`)}">${luz(i.status)}<span>${esc(i.name)}</span><b>${esc(i.value)}</b></a>`).join('')}</div>`;
+}
 function deltaText(cur, prev, upIsGood) {
   if (!prev) return 'sin datos del mes anterior';
   const d = (cur - prev) / prev;
@@ -712,14 +913,21 @@ function txRow(t) {
 /* =========================================================
    Vistas
    ========================================================= */
-const VIEWS = { inicio: viewInicio, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, deudas: viewDeudas, ajustes: viewAjustes };
+const VIEWS = { inicio: viewInicio, semaforo: viewSemaforo, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
   const fn = VIEWS[ui.view] || viewInicio;
   $('#view').innerHTML = fn();
   $$('.nav a').forEach(a => { if (a.dataset.nav === ui.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#month-label').textContent = monthLabel(ui.month);
-  $('#month-switch').hidden = !['inicio', 'movimientos', 'presupuesto'].includes(ui.view);
+  $('#month-switch').hidden = !['inicio', 'semaforo', 'movimientos', 'presupuesto'].includes(ui.view);
+  const badge = $('#sem-badge');
+  if (hasData(state)) {
+    const h = health();
+    badge.innerHTML = lampHTML(h.status, 'sm');
+    badge.setAttribute('aria-label', `Semáforo financiero en ${LIGHT[h.status]}. Ver detalle`);
+    badge.hidden = false;
+  } else badge.hidden = true;
   $('#demo-banner').hidden = !state.demo;
   drawCharts();
 }
@@ -730,7 +938,6 @@ function viewInicio() {
   if (!hasData(state)) return onboarding();
   const ms = monthStats(ui.month);
   const prev = monthStats(shiftMonth(ui.month, -1));
-  const alerts = ui.month === mKey(today()) ? buildAlerts() : [];
   const label = monthLabel(ui.month);
 
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
@@ -762,7 +969,7 @@ function viewInicio() {
     ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : `Tasa de ahorro: <strong>${pct(ms.rate)}</strong>`)}
     ${tile('Patrimonio neto', esc(money0(k.netWorth)), `Tienes ${esc(money0(k.assets))} · debes ${esc(money0(k.debt))}`, 'hero')}
   </div>
-  ${alerts.length ? `<div class="alerts">${alerts.map(([kind, title, text]) => `<div class="alert">${pill(kind, title)}<span>${esc(text)}</span></div>`).join('')}</div>` : ''}
+  ${semHero(false)}
   <div class="grid-2">
     <section class="panel">
       <div class="panel-head"><div><h2>Ingresos y gastos</h2><p>Últimos seis meses</p></div>
@@ -799,6 +1006,56 @@ function viewInicio() {
   </section>`;
 }
 
+function semHero(full) {
+  const h = health();
+  const look = [...h.reds, ...h.yellows].slice(0, full ? 6 : 3);
+  const period = h.w ? h.w.label : monthLabel(ui.month);
+  return `<section class="panel sem-hero">
+    ${lampHTML(h.status, 'lg')}
+    <div class="sem-hero-body">
+      <div class="label">Semáforo financiero · ${esc(period)}</div>
+      <h2>${esc(h.headline)}</h2>
+      <div class="sem-count">
+        ${h.score !== null ? `<span class="sem-score">${h.score}<small> / 100</small></span>` : ''}
+        <span>${luz('good')} ${h.greens.length} en verde</span>
+        <span>${luz('warn')} ${h.yellows.length} en amarillo</span>
+        <span>${luz('crit')} ${h.reds.length} en rojo</span>
+      </div>
+      ${look.length ? `<div class="label">Mira aquí</div><div class="look">${look.map(i => `
+        <a class="look-item" href="${i.link}">${luz(i.status)}<span><strong>${esc(i.name)} · ${esc(i.value)}</strong><span class="small">${esc(i.tip)}</span></span></a>`).join('')}</div>` : ''}
+      ${full ? `<p class="small muted">Los indicadores de riesgo miden tu situación de hoy. Los de progreso miden ${esc(period)}${h.w?.rolling ? ' para no castigar un mes a medias' : ''}.</p>` : `<div class="btn-row"><a class="btn btn-sm" href="#semaforo">Ver semáforo completo</a></div>`}
+    </div>
+  </section>`;
+}
+
+function viewSemaforo() {
+  if (!hasData(state)) return onboarding();
+  const h = health();
+  const cur = mKey(today());
+  const row = i => `
+    <a class="sem-row" href="${i.link}">
+      ${lampHTML(i.status, 'sm')}
+      <span><span class="sem-row-title">${esc(i.name)}</span><br><span class="small muted">${LIGHT_MSG[i.status]}</span></span>
+      <span class="sem-row-value">${esc(i.value)}</span>
+      <span class="sem-row-body">
+        <span>${esc(i.detail)}</span>
+        <span class="tip">→ ${esc(i.tip)}</span>
+        ${i.history ? `<span class="sem-hist">${i.history.map(([m, s]) => `<span data-tip="${esc(`${m === cur ? 'Últimos 30 días' : monthLabel(m)}: ${LIGHT[s]}`)}">${luz(s)}${esc(m === cur ? 'hoy' : monthShort(m))}</span>`).join('')}</span>` : ''}
+        <span class="rule">${esc(i.rule)}</span>
+      </span>
+    </a>`;
+  const group = g => h.items.filter(i => i.group === g);
+  return `
+  <div class="page-head"><div><h1>Semáforo</h1><p>Verde: vas bien. Amarillo: ponle atención. Rojo: aquí vas mal. Toca un indicador para ir a esa sección.</p></div></div>
+  ${semHero(true)}
+  <div class="grid-2">
+    <section class="panel"><div class="panel-head"><div><h2>Riesgos</h2><p>Lo que puede meterte en problemas, según tu situación de hoy</p></div></div>
+      <div class="sem-list">${group('riesgo').map(row).join('') || '<p class="muted">Agrega cuentas, tarjetas o préstamos.</p>'}</div></section>
+    <section class="panel"><div class="panel-head"><div><h2>Progreso</h2><p>Cómo vas en ${esc(h.w ? h.w.label : monthLabel(ui.month))} y en los últimos seis meses</p></div></div>
+      <div class="sem-list">${group('progreso').map(row).join('')}</div></section>
+  </div>`;
+}
+
 function upcomingPayments() {
   const t = today();
   const out = [];
@@ -833,6 +1090,7 @@ function viewMovimientos() {
   return `
   <div class="page-head"><div><h1>Movimientos</h1><p>Todo lo que entró y salió en ${esc(monthLabel(ui.month))}.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="tx-new">Registrar movimiento</button></div></div>
+  ${semStrip(['savings', 'budget', 'nw'])}
   <div class="tiles">
     ${tile('Ingresos', `<span class="pos">${esc(money0(ms.income))}</span>`)}
     ${tile('Gastos', esc(money0(ms.expense)))}
@@ -897,6 +1155,7 @@ function viewPresupuesto() {
   return `
   <div class="page-head"><div><h1>Presupuesto</h1><p>Límites por categoría para ${esc(monthLabel(ui.month))}${isCur ? ` · llevas ${pct(monthProgress)} del mes` : ''}.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="budget-edit">Editar límites</button></div></div>
+  ${semStrip(['budget', 'savings'])}
   <div class="tiles">
     ${tile('Presupuestado', esc(money0(totalBudget)))}
     ${tile('Gastado', esc(money0(spentInBudget)), 'en categorías con límite')}
@@ -939,16 +1198,15 @@ function viewAhorro() {
   const k = calc();
   const totalGoals = sum(Object.values(k.goal));
   const liquid = sum(Object.values(k.acc).map(v => Math.max(0, v)));
-  const avgExp = avgMonthlyExpense(3);
-  const emergency = state.goals.filter(g => g.kind === 'emergencia');
-  const efund = emergency.length ? sum(emergency.map(g => k.goal[g.id] ?? 0)) : totalGoals;
-  const coverage = avgExp > 0 ? efund / avgExp : null;
+  const { avgExp, coverage, flagged } = emergencyInfo();
+  const emergency = flagged ? [1] : [];
   const [ck, ct] = coverage === null ? ['plain', 'Sin datos'] : coverage >= 6 ? ['good', 'Sólido'] : coverage >= 3 ? ['good', 'Adecuado'] : coverage >= 1 ? ['warn', 'En construcción'] : ['crit', 'Insuficiente'];
   const cur = monthStats(mKey(today()));
 
   return `
   <div class="page-head"><div><h1>Ahorro</h1><p>Tus metas, cuánto te falta y cuánto apartar cada mes.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="goal-new">Nueva meta</button></div></div>
+  ${semStrip(['emergency', 'goals', 'savings'])}
   <div class="tiles">
     ${tile('Ahorrado en metas', esc(money0(totalGoals)), '', 'hero')}
     ${tile('Aportado este mes', esc(money0(cur.saved)))}
@@ -1006,6 +1264,7 @@ function viewDeudas() {
   return `
   <div class="page-head"><div><h1>Deudas</h1><p>Tarjetas de crédito, préstamos y tu plan para liquidarlos.</p></div>
     <div class="btn-row"><button class="btn" data-action="card-new">Agregar tarjeta</button><button class="btn" data-action="loan-new">Agregar préstamo</button></div></div>
+  ${semStrip(['util', 'dti', 'interest', 'dues', 'debt'])}
   <div class="tiles">
     ${tile('Deuda total', esc(money0(k.debt)), `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}`, 'hero')}
     ${tile('Pagos mínimos al mes', esc(money0(minTotal)))}
@@ -1682,7 +1941,8 @@ addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout((
 function start() {
   loadUI();
   const local = loadLocal();
-  state = local ? normalize(local) : demoState();
+  // los datos de ejemplo que nunca se editaron se regeneran para que sigan al día
+  state = local && !(local.demo && !local.updatedAt) ? normalize(local) : demoState();
   route();
   initCloud();
   if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {
