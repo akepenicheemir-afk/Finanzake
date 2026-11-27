@@ -236,11 +236,20 @@ p { margin: 0; }
   min-height: var(--nav-h);
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
+  letter-spacing: -0.01em;
   font-weight: 600;
-  border-radius: 22px;
+  border-radius: 20px;
   margin: 5px 0;
   min-width: 0;
+}
+@media (max-width: 899px) {
+  .nav { padding: 0 4px; }
+  .nav a svg { width: 21px; height: 21px; }
+}
+@media (max-width: 479px) {
+  .nav a .lbl[data-short] { font-size: 0; }
+  .nav a .lbl[data-short]::after { content: attr(data-short); font-size: 0.62rem; }
 }
 .nav a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .nav a svg, .icon-btn svg, .fab svg, .brand-mark svg {
@@ -710,6 +719,8 @@ tr.best td { background: var(--accent-soft); }
 .chart .line { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: var(--s1); opacity: 0.12; }
 .chart .dot { fill: var(--s1); stroke: var(--glass-strong); stroke-width: 2; }
+.chart .line.k2 { stroke: var(--s2); }
+.chart .dot.k2 { fill: var(--s2); }
 .chart .hit { fill: transparent; cursor: crosshair; }
 .chart .hit:hover { fill: var(--fg); opacity: 0.05; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); }
@@ -863,9 +874,10 @@ tr.best td { background: var(--accent-soft); }
     </div>
     <a href="#inicio" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a>
     <a href="#semaforo" data-nav="semaforo" class="nav-wide"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/></svg><span>Semáforo</span></a>
-    <a href="#movimientos" data-nav="movimientos"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Movimientos</span></a>
-    <a href="#presupuesto" data-nav="presupuesto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span>Presupuesto</span></a>
+    <a href="#movimientos" data-nav="movimientos" aria-label="Movimientos"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span class="lbl" data-short="Movs.">Movimientos</span></a>
+    <a href="#presupuesto" data-nav="presupuesto" aria-label="Presupuesto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span class="lbl" data-short="Presup.">Presupuesto</span></a>
     <a href="#ahorro" data-nav="ahorro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Ahorro</span></a>
+    <a href="#inversiones" data-nav="inversiones" aria-label="Inversiones"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span class="lbl" data-short="Inversión">Inversiones</span></a>
     <a href="#deudas" data-nav="deudas"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Deudas</span></a>
     <a href="#ajustes" data-nav="ajustes" class="nav-wide nav-settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Ajustes</span></a>
   </nav>
@@ -978,6 +990,8 @@ const TYPES = {
   pago_prestamo: { label: 'Pago de préstamo', from: ['acc'], to: ['loan'], fromLabel: 'Pagado desde', toLabel: 'Préstamo', badge: 'P' },
   aporte:        { label: 'Aporte a ahorro', from: ['acc'], to: ['goal'], fromLabel: 'Desde', toLabel: 'Meta de ahorro', badge: 'A' },
   retiro:        { label: 'Retiro de ahorro', from: ['goal'], to: ['acc'], fromLabel: 'Meta de ahorro', toLabel: 'Hacia', badge: 'R' },
+  inversion:     { label: 'Aporte a inversión', from: ['acc'], to: ['inv'], fromLabel: 'Desde', toLabel: 'Inversión', badge: 'IN' },
+  rescate:       { label: 'Retiro de inversión', from: ['inv'], to: ['acc'], fromLabel: 'Inversión', toLabel: 'Hacia', badge: 'RI' },
 };
 const ACC_KINDS = { debito: 'Cuenta bancaria', efectivo: 'Efectivo', inversion: 'Inversión', otro: 'Otro' };
 const CURRENCIES = ['MXN', 'USD', 'EUR', 'COP', 'ARS', 'CLP', 'PEN', 'GTQ', 'DOP', 'UYU', 'BOB', 'CRC'];
@@ -987,9 +1001,9 @@ function emptyState() {
     version: 1,
     demo: false,
     updatedAt: 0,
-    settings: { currency: 'MXN', debtBudget: 0, debtMethod: 'avalancha' },
+    settings: { currency: 'MXN', debtBudget: 0, debtMethod: 'avalancha', inflation: 4, projMonthly: null, projRate: null, projYears: 10 },
     categories: { gasto: [...DEFAULT_CATS.gasto], ingreso: [...DEFAULT_CATS.ingreso] },
-    accounts: [], cards: [], loans: [], goals: [],
+    accounts: [], cards: [], loans: [], goals: [], investments: [],
     budgets: {},
     transactions: [],
   };
@@ -1005,13 +1019,27 @@ function normalize(raw) {
     s.categories.gasto = Array.isArray(raw.categories.gasto) ? raw.categories.gasto.map(String) : s.categories.gasto;
     s.categories.ingreso = Array.isArray(raw.categories.ingreso) ? raw.categories.ingreso.map(String) : s.categories.ingreso;
   }
-  for (const k of ['accounts', 'cards', 'loans', 'goals', 'transactions']) if (Array.isArray(raw[k])) s[k] = raw[k].filter(x => x && x.id);
+  for (const k of ['accounts', 'cards', 'loans', 'goals', 'investments', 'transactions']) if (Array.isArray(raw[k])) s[k] = raw[k].filter(x => x && x.id);
+  s.investments.forEach(v => { v.history = Array.isArray(v.history) ? v.history.filter(h => h && h.date).map(h => ({ date: String(h.date), value: Number(h.value) || 0 })) : []; });
   if (raw.budgets && typeof raw.budgets === 'object') s.budgets = raw.budgets;
   s.transactions.forEach(t => { t.amount = Number(t.amount) || 0; t.from = t.from || ''; t.to = t.to || ''; });
   return s;
 }
 
-const hasData = s => s.accounts.length + s.cards.length + s.loans.length + s.goals.length + s.transactions.length > 0;
+const hasData = s => s.accounts.length + s.cards.length + s.loans.length + s.goals.length + s.investments.length + s.transactions.length > 0;
+const INV_KINDS = {
+  deuda: 'Renta fija (CETES, bonos, pagarés)',
+  etf: 'ETF o fondo indexado',
+  fondo: 'Fondo de inversión',
+  acciones: 'Acciones individuales',
+  retiro: 'Retiro (Afore, PPR)',
+  cripto: 'Criptomonedas',
+  inmuebles: 'Bienes raíces',
+  negocio: 'Negocio propio',
+  otro: 'Otro',
+};
+const INV_SHORT = { deuda: 'Renta fija', etf: 'ETF', fondo: 'Fondo', acciones: 'Acciones', retiro: 'Retiro', cripto: 'Cripto', inmuebles: 'Inmuebles', negocio: 'Negocio', otro: 'Otro' };
+const DIVERSIFIED = new Set(['etf', 'fondo', 'retiro']);
 
 function demoState() {
   const s = emptyState();
@@ -1021,7 +1049,7 @@ function demoState() {
   const since = iso(start);
   const id = { nomina: uid(), efectivo: uid(), oro: uid(), dep: uid(), auto: uid(), emerg: uid(), viaje: uid() };
   s.accounts = [
-    { id: id.nomina, name: 'Cuenta nómina', kind: 'debito', initial: 16000, since },
+    { id: id.nomina, name: 'Cuenta nómina', kind: 'debito', initial: 30000, since },
     { id: id.efectivo, name: 'Efectivo', kind: 'efectivo', initial: 1500, since },
   ];
   s.cards = [
@@ -1074,6 +1102,29 @@ function demoState() {
     add(D(16), 'aporte', 2000, 'Ahorro quincenal', '', A(id.nomina), 'goal:' + id.emerg);
     add(D(16), 'aporte', 1500, 'Ahorro para el viaje', '', A(id.nomina), 'goal:' + id.viaje);
   }
+  // inversiones: valor registrado al cierre de cada mes y aportes mensuales desde la nómina
+  const invs = [
+    { name: 'CETES a 28 días', kind: 'deuda', platform: 'Plataforma de gobierno', initial: 20000, start: 1.01, expected: 10, monthly: 1000, rets: [0.0085, 0.0085, 0.0084, 0.0083, 0.0082, 0.0081] },
+    { name: 'Fondo indexado global', kind: 'etf', platform: 'Casa de bolsa', initial: 35000, start: 1.06, expected: 9, monthly: 1500, rets: [0.021, -0.032, 0.041, 0.015, -0.011, 0.028] },
+    { name: 'Criptomonedas', kind: 'cripto', platform: 'Exchange', initial: 8000, start: 1, expected: 0, monthly: 0, rets: [-0.1, 0.16, -0.07, 0.12, -0.05, 0.04] },
+  ];
+  invs.forEach(x => {
+    const invId = uid();
+    let v = x.initial * x.start;
+    const history = [{ date: since, value: round2(v) }];
+    for (let i = 0; i < 6; i++) {
+      const base = new Date(start.getFullYear(), start.getMonth() + i, 1);
+      const y = base.getFullYear(), m = base.getMonth();
+      const aporte = dateWithDay(y, m, 18);
+      if (x.monthly && aporte <= t) { add(aporte, 'inversion', x.monthly, `Aporte ${x.name}`, '', A(id.nomina), 'inv:' + invId); v += x.monthly; }
+      const monthEnd = dateWithDay(y, m, 31);
+      const end = monthEnd > t ? t : monthEnd;
+      if (end <= start) continue;
+      v *= 1 + x.rets[i] * (end < monthEnd ? end.getDate() / daysInMonth(y, m) : 1);
+      history.push({ date: iso(end), value: round2(v) });
+    }
+    s.investments.push({ id: invId, name: x.name, kind: x.kind, platform: x.platform, initial: x.initial, expected: x.expected || null, since, history });
+  });
   s.transactions.sort((a, b) => a.date.localeCompare(b.date));
   return s;
 }
@@ -1249,7 +1300,90 @@ function balancesAt(upTo, cut) {
   }
   const loan = {};
   state.loans.filter(keep).forEach(l => { loan[l.id] = loanRun(l, loanPays[l.id], upTo); });
-  return { acc, goal, card, loan };
+  const inv = {};
+  state.investments.filter(keep).forEach(v => { inv[v.id] = exists(v) ? (invValueAt(v, upTo) ?? 0) : 0; });
+  return { acc, goal, card, loan, inv };
+}
+
+/** Valor de una inversión: último valor registrado hasta la fecha + aportes − retiros posteriores. */
+function invValueAt(v, upTo) {
+  const hist = v.history.filter(h => !upTo || h.date <= upTo).sort((a, b) => a.date.localeCompare(b.date));
+  const last = hist[hist.length - 1];
+  if (!last) return null;
+  const r = ref('inv', v.id);
+  let val = last.value;
+  for (const t of state.transactions) {
+    if (t.date <= last.date || (upTo && t.date > upTo)) continue;
+    if (t.to === r) val += t.amount;
+    if (t.from === r) val -= t.amount;
+  }
+  return val;
+}
+/** Capital neto aportado: lo aportado al registrarla + aportes − retiros. */
+function invContributedAt(v, upTo) {
+  const r = ref('inv', v.id);
+  let c = +v.initial || 0;
+  for (const t of state.transactions) {
+    if (upTo && t.date > upTo) continue;
+    if (t.to === r) c += t.amount;
+    if (t.from === r) c -= t.amount;
+  }
+  return c;
+}
+function invInfo(v) {
+  const value = calc().inv[v.id] ?? 0;
+  const contributed = invContributedAt(v, null);
+  const gain = value - contributed;
+  const ret = contributed > 0 ? gain / contributed : null;
+  const perf = dietz([v]);
+  const lastVal = [...v.history].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const stale = lastVal ? daysBetween(parseISO(lastVal.date), today()) : null;
+  return { value, contributed, gain, ret, annual: perf ? perf.annual : null, perf, lastVal, stale };
+}
+/** Rendimiento desde que registraste las inversiones (Dietz modificado): pondera cada aporte o
+ *  retiro por el tiempo que estuvo invertido. Necesita al menos 90 días de historia. */
+function dietz(invs) {
+  const starts = invs.map(v => v.history.map(h => h.date).sort()[0]).filter(Boolean).sort();
+  if (!starts.length) return null;
+  const start = parseISO(starts[0]);
+  const T = daysBetween(start, today());
+  if (T < 90) return null;
+  const k = calc();
+  let V0 = 0, V1 = 0;
+  const flows = [];
+  invs.forEach(v => {
+    const first = [...v.history].sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (!first) return;
+    const d0 = daysBetween(start, parseISO(first.date));
+    if (d0 <= 0) V0 += first.value; else flows.push([d0, first.value]);
+    V1 += k.inv[v.id] ?? 0;
+    const r = ref('inv', v.id);
+    state.transactions.forEach(t => {
+      if (t.date <= first.date) return;
+      if (t.to === r) flows.push([daysBetween(start, parseISO(t.date)), t.amount]);
+      if (t.from === r) flows.push([daysBetween(start, parseISO(t.date)), -t.amount]);
+    });
+  });
+  const F = sum(flows.map(f => f[1]));
+  const denom = V0 + sum(flows.map(([d, a]) => a * (T - d) / T));
+  if (denom <= 0) return null;
+  const R = (V1 - V0 - F) / denom;
+  if (1 + R <= 0) return null;
+  return { R, annual: Math.pow(1 + R, 365 / T) - 1, days: T };
+}
+function portfolio() {
+  const list = state.investments.map(v => [v, invInfo(v)]);
+  const value = sum(list.map(([, i]) => i.value));
+  const contributed = sum(list.map(([, i]) => i.contributed));
+  const gain = value - contributed;
+  const byKind = {};
+  list.forEach(([v, i]) => { byKind[v.kind || 'otro'] = (byKind[v.kind || 'otro'] || 0) + Math.max(0, i.value); });
+  const ret = contributed > 0 ? gain / contributed : null;
+  const perf = dietz(state.investments);
+  const withExp = list.filter(([v, i]) => +v.expected > 0 && i.value > 0);
+  const wExp = sum(withExp.map(([, i]) => i.value));
+  const expected = wExp > 0 ? sum(withExp.map(([v, i]) => +v.expected * i.value)) / wExp : 0;
+  return { list, value, contributed, gain, ret, perf, annual: perf ? perf.annual : null, byKind, expected };
 }
 
 /** Recorre los pagos del préstamo separando interés (por días transcurridos) y capital. */
@@ -1274,20 +1408,21 @@ function loanRun(l, pays, upTo) {
 function calc() {
   if (cache) return cache;
   const b = balancesAt(null);
-  const assets = sum(Object.values(b.acc)) + sum(Object.values(b.goal));
+  const invested = sum(Object.values(b.inv));
+  const assets = sum(Object.values(b.acc)) + sum(Object.values(b.goal)) + invested;
   const cardDebt = sum(Object.values(b.card).map(v => Math.max(0, v)));
   const loanDebt = sum(Object.values(b.loan).map(v => v.bal));
-  cache = { ...b, assets, cardDebt, loanDebt, debt: cardDebt + loanDebt, netWorth: assets - cardDebt - loanDebt };
+  cache = { ...b, assets, invested, cardDebt, loanDebt, debt: cardDebt + loanDebt, netWorth: assets - cardDebt - loanDebt };
   return cache;
 }
 
 function debtOf(b) { return sum(Object.values(b.card).map(v => Math.max(0, v))) + sum(Object.values(b.loan).map(v => v.bal)); }
-function netWorthOf(b) { return sum(Object.values(b.acc)) + sum(Object.values(b.goal)) - debtOf(b); }
+function netWorthOf(b) { return sum(Object.values(b.acc)) + sum(Object.values(b.goal)) + sum(Object.values(b.inv)) - debtOf(b); }
 function netWorthAt(dateISO, cut) { return netWorthOf(balancesAt(dateISO, cut)); }
 
 const monthStats = key => statsRange(`${key}-01`, `${key}-31`);
 function statsRange(from, to) {
-  const r = { income: 0, expense: 0, saved: 0, debtPaid: 0, byCat: {}, incByCat: {}, count: 0 };
+  const r = { income: 0, expense: 0, saved: 0, invested: 0, debtPaid: 0, byCat: {}, incByCat: {}, count: 0 };
   for (const t of state.transactions) {
     if (t.date < from || t.date > to) continue;
     r.count++;
@@ -1296,6 +1431,8 @@ function statsRange(from, to) {
     else if (t.type === 'gasto') { r.expense += a; r.byCat[t.category || 'Sin categoría'] = (r.byCat[t.category || 'Sin categoría'] || 0) + a; }
     else if (t.type === 'aporte') r.saved += a;
     else if (t.type === 'retiro') r.saved -= a;
+    else if (t.type === 'inversion') r.invested += a;
+    else if (t.type === 'rescate') r.invested -= a;
     else if (t.type === 'pago_tarjeta' || t.type === 'pago_prestamo') r.debtPaid += a;
   }
   r.net = r.income - r.expense;
@@ -1477,14 +1614,14 @@ const monthYear = d => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 /* --- entidades --- */
 function entityName(r) {
   const [k, id] = splitRef(r);
-  const list = { acc: state.accounts, card: state.cards, loan: state.loans, goal: state.goals }[k];
+  const list = { acc: state.accounts, card: state.cards, loan: state.loans, goal: state.goals, inv: state.investments }[k];
   return list?.find(x => x.id === id)?.name || '—';
 }
 function entityOptions(kinds) {
   const out = [];
   (kinds || []).forEach(k => {
-    const list = { acc: state.accounts, card: state.cards, loan: state.loans, goal: state.goals }[k] || [];
-    const prefix = { acc: '', card: 'Tarjeta · ', loan: 'Préstamo · ', goal: 'Meta · ' }[k];
+    const list = { acc: state.accounts, card: state.cards, loan: state.loans, goal: state.goals, inv: state.investments }[k] || [];
+    const prefix = { acc: '', card: 'Tarjeta · ', loan: 'Préstamo · ', goal: 'Meta · ', inv: 'Inversión · ' }[k];
     list.forEach(x => out.push({ value: ref(k, x.id), label: prefix + x.name }));
   });
   return out;
@@ -1530,7 +1667,7 @@ function budgetFor(key) {
 function trendFor(w, kind) {
   if (!w) return { status: 'none' };
   const a = balancesAt(w.prevEnd, w.prevEnd), b = balancesAt(w.end, w.prevEnd);
-  const n = Object.keys(a.acc).length + Object.keys(a.goal).length + Object.keys(a.card).length + Object.keys(a.loan).length;
+  const n = Object.keys(a.acc).length + Object.keys(a.goal).length + Object.keys(a.card).length + Object.keys(a.loan).length + Object.keys(a.inv).length;
   if (!n) return { status: 'none' };
   if (kind === 'nw') {
     const from = netWorthOf(a), to = netWorthOf(b), diff = to - from;
@@ -1623,6 +1760,23 @@ function health(key = ui.month) {
       rule: 'Verde al menos una semana de gastos · Amarillo menos de una semana · Rojo alguna cuenta en negativo' });
   }
 
+  const pf = state.investments.length ? portfolio() : null;
+  if (pf && pf.value > 0) {
+    const kinds = Object.entries(pf.byKind).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]);
+    const [topKind, topVal] = kinds[0];
+    const share = topVal / pf.value;
+    const risky = (pf.byKind.cripto || 0) / pf.value;
+    let status = share < 0.5 ? 'good' : share < 0.8 ? 'warn' : 'crit';
+    if (DIVERSIFIED.has(topKind) && status !== 'good') status = status === 'crit' ? 'warn' : 'good';
+    if (risky > 0.2 && status === 'good') status = 'warn';
+    add({ id: 'diversif', group: 'riesgo', name: 'Diversificación', value: `${pct(share)} en ${INV_SHORT[topKind] || 'Otro'}`, status, link: '#inversiones',
+      detail: `Tu portafolio vale ${money0(pf.value)}, repartido en ${kinds.length} ${kinds.length === 1 ? 'tipo' : 'tipos'} de inversión${risky > 0 ? `; ${pct(risky)} está en criptomonedas` : ''}.`,
+      tip: status === 'good' ? 'Buen reparto. Revísalo una o dos veces al año.'
+        : risky > 0.2 && share < 0.8 && topKind !== 'cripto' ? 'Las criptomonedas son muy volátiles: mantenlas como una parte pequeña del portafolio.'
+        : `Tienes ${pct(share)} en ${(INV_KINDS[topKind] || 'un solo tipo').toLowerCase()}. Repartir entre varios tipos reduce el golpe si uno cae.`,
+      rule: 'Verde ningún tipo pasa de 50% (o es un fondo diversificado) y cripto hasta 20% · Amarillo 50–80% · Rojo más de 80% en un solo tipo' });
+  }
+
   /* ---- Progreso: cómo vas en el periodo, con historial ---- */
   const hist = fn => months.map(m => [m, fn(m)]);
   {
@@ -1677,6 +1831,21 @@ function health(key = ui.month) {
       tip: t.status === 'crit' ? 'Subió: tus compras con tarjeta superaron lo que pagaste.' : t.status === 'good' ? (t.free ? 'Sigue así.' : `Bajaste ${money0(-t.diff)}. Sigue así.`) : t.status === 'warn' ? 'No se movió: abona más que el mínimo.' : 'Vuelve en unas semanas.',
       rule: 'Verde baja · Amarillo sin cambio · Rojo sube',
       history: hist(m => trendFor(windowFor(m), 'debt').status) });
+  }
+  if (pf && pf.value > 0) {
+    const infl = (+state.settings.inflation || 0) / 100;
+    const base = { id: 'invret', group: 'progreso', name: 'Rendimiento de inversiones', link: '#inversiones',
+      rule: `Rendimiento anual contra la inflación (${pct(infl, 1)}): Verde la supera · Amarillo positivo pero debajo · Rojo negativo` };
+    if (pf.annual === null) {
+      add({ ...base, status: 'none', value: pf.ret === null ? '—' : `${pf.ret >= 0 ? '+' : ''}${pct(pf.ret, 1)} total`,
+        detail: 'Se necesitan al menos 3 meses de historial para calcular el rendimiento anual.', tip: 'Actualiza el valor de tus inversiones cada mes.' });
+    } else {
+      const a = pf.annual;
+      const status = a >= infl ? 'good' : a >= 0 ? 'warn' : 'crit';
+      add({ ...base, status, value: `${a >= 0 ? '+' : ''}${pct(a, 1)} anual`,
+        detail: `Ganancia de ${signed(pf.gain)} sobre ${money0(pf.contributed)} aportados. Anualizado desde que registraste tus inversiones.`,
+        tip: status === 'good' ? `Le ganas a la inflación por ${pct(a - infl, 1)} al año.` : status === 'warn' ? 'Ganas, pero menos que la inflación: tu dinero pierde poder de compra.' : 'Vas en pérdida. Si es dinero de largo plazo, evita vender por pánico y revisa tu diversificación.' });
+    }
   }
 
   const rated = items.filter(i => i.status !== 'none');
@@ -1735,9 +1904,13 @@ function columnChart(w, labels, series, tips, aria) {
   return `<svg viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="${esc(aria)}">${g}</svg>`;
 }
 
-function lineChart(w, labels, values, tips, aria) {
-  const h = 200, m = { l: 58, r: 14, t: 26, b: 26 };
-  const { min, max, step } = niceRange(Math.min(...values), Math.max(...values));
+/** Gráfica de línea. `series` es una lista de números (una serie) o [{cls:'k1'|'k2', values}]. */
+function lineChart(w, labels, series, tips, aria, opts = {}) {
+  if (typeof series[0] === 'number') series = [{ cls: 'k1', values: series }];
+  const values = series[0].values;
+  const all = series.flatMap(s => s.values);
+  const h = opts.height || 200, m = { l: 58, r: 14, t: 26, b: 26 };
+  const { min, max, step } = niceRange(opts.zero ? Math.min(0, ...all) : Math.min(...all), Math.max(...all));
   const iw = w - m.l - m.r, ih = h - m.t - m.b;
   const y = v => m.t + ih - ((v - min) / (max - min)) * ih;
   const gw = iw / labels.length;
@@ -1748,9 +1921,10 @@ function lineChart(w, labels, values, tips, aria) {
   }
   const pts = values.map((v, i) => `${x(i)},${y(v)}`);
   g += `<path class="area" d="M${x(0)},${m.t + ih}L${pts.join('L')}L${x(values.length - 1)},${m.t + ih}Z"/>`;
-  g += `<path class="line" d="M${pts.join('L')}"/>`;
-  labels.forEach((lab, i) => { g += `<text class="tick" x="${x(i)}" y="${h - 8}" text-anchor="middle">${esc(lab)}</text>`; });
+  [...series].reverse().forEach(s => { g += `<path class="line ${s.cls}" d="M${s.values.map((v, i) => `${x(i)},${y(v)}`).join('L')}"/>`; });
+  labels.forEach((lab, i) => { if (lab) g += `<text class="tick" x="${x(i)}" y="${h - 8}" text-anchor="middle">${esc(lab)}</text>`; });
   const li = values.length - 1;
+  series.slice(1).forEach(s => { g += `<circle class="dot ${s.cls}" cx="${x(li)}" cy="${y(s.values[li])}" r="4"/>`; });
   g += `<circle class="dot" cx="${x(li)}" cy="${y(values[li])}" r="5"/>`;
   const below = li > 0 && values[li - 1] > values[li];
   g += `<text class="end-label" x="${x(li) - 8}" y="${y(values[li]) + (below ? 22 : -12)}" text-anchor="end">${esc(money0(values[li]))}</text>`;
@@ -1758,12 +1932,12 @@ function lineChart(w, labels, values, tips, aria) {
   return `<svg viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="${esc(aria)}">${g}</svg>`;
 }
 
-function hbars(entries, total) {
-  if (!entries.length) return `<div class="empty">Sin gastos registrados en este mes.</div>`;
+function hbars(entries, total, what = 'del gasto', emptyMsg = 'Sin gastos registrados en este mes.', showPct = false) {
+  if (!entries.length) return `<div class="empty">${esc(emptyMsg)}</div>`;
   const max = Math.max(...entries.map(e => e[1]));
   return `<div class="hbars">${entries.map(([name, v]) => `
-    <div class="hbar" data-tip="${esc(`${name}\n${money(v)} · ${pct(total ? v / total : 0)} del gasto`)}">
-      <div class="hbar-top"><span>${esc(name)}</span><span class="num">${esc(money0(v))}</span></div>
+    <div class="hbar" data-tip="${esc(`${name}\n${money(v)} · ${pct(total ? v / total : 0)} ${what}`)}">
+      <div class="hbar-top"><span>${esc(name)}</span><span class="num">${showPct ? `<span class="muted">${pct(total ? v / total : 0)}</span> · ` : ''}${esc(money0(v))}</span></div>
       <div class="hbar-track"><span style="width:${(v / max * 100).toFixed(2)}%"></span></div>
     </div>`).join('')}</div>`;
 }
@@ -1820,7 +1994,7 @@ function txRow(t) {
 /* =========================================================
    Vistas
    ========================================================= */
-const VIEWS = { inicio: viewInicio, semaforo: viewSemaforo, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, deudas: viewDeudas, ajustes: viewAjustes };
+const VIEWS = { inicio: viewInicio, semaforo: viewSemaforo, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
   const fn = VIEWS[ui.view] || viewInicio;
@@ -1907,9 +2081,26 @@ function viewInicio() {
         </div>` : `<div class="empty">Agrega tu cuenta de banco o tu efectivo para empezar a registrar movimientos.<button class="btn btn-primary" data-action="acc-new">Agregar cuenta</button></div>`}
     </section>
   </div>
-  <section class="panel">
-    <div class="panel-head"><div><h2>Patrimonio neto</h2><p>Lo que tienes menos lo que debes, al cierre de cada mes</p></div></div>
-    <div class="chart" id="ch-nw"></div>
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-head"><div><h2>Patrimonio neto</h2><p>Lo que tienes menos lo que debes, al cierre de cada mes</p></div></div>
+      <div class="chart" id="ch-nw"></div>
+    </section>
+    ${investmentsSummary()}
+  </div>`;
+}
+
+function investmentsSummary() {
+  if (!state.investments.length) return `<section class="panel"><div class="panel-head"><div><h2>Inversiones</h2><p>Haz que tu dinero trabaje</p></div></div>
+    <div class="empty">Registra tus CETES, fondos, acciones o Afore para seguir su rendimiento.<button class="btn btn-primary" data-action="inv-new">Agregar inversión</button></div></section>`;
+  const pf = portfolio();
+  const up = pf.gain >= 0;
+  return `<section class="panel">
+    <div class="panel-head"><div><h2>Inversiones</h2><p>Valor actual de tu portafolio</p></div><a class="btn btn-sm" href="#inversiones">Ver inversiones</a></div>
+    <div><span class="big-num">${esc(money0(pf.value))}</span> <span class="${up ? 'pos' : 'neg'}">${esc(signed(pf.gain))}${pf.ret !== null ? ` (${up ? '+' : ''}${pct(pf.ret, 1)})` : ''}</span></div>
+    <div class="list">${[...pf.list].sort((a, b) => b[1].value - a[1].value).slice(0, 4).map(([v, ii]) => `
+      <div class="row"><span class="row-main"><span class="row-title" style="display:block">${esc(v.name)}</span><span class="row-sub" style="display:block">${esc(INV_SHORT[v.kind] || 'Otro')} · ${pf.value > 0 ? pct(Math.max(0, ii.value) / pf.value) : '0%'} del portafolio</span></span>
+      <span style="text-align:right"><span class="row-amount" style="display:block">${esc(money0(ii.value))}</span><span class="small ${ii.gain >= 0 ? 'pos' : 'neg'}">${ii.ret === null ? '' : `${ii.gain >= 0 ? '+' : ''}${pct(ii.ret, 1)}`}</span></span></div>`).join('')}</div>
   </section>`;
 }
 
@@ -2001,7 +2192,7 @@ function viewMovimientos() {
   <div class="tiles">
     ${tile('Ingresos', `<span class="pos">${esc(money0(ms.income))}</span>`)}
     ${tile('Gastos', esc(money0(ms.expense)))}
-    ${tile('Ahorrado', esc(money0(ms.saved)), 'aportes menos retiros')}
+    ${tile('Ahorrado e invertido', esc(money0(ms.saved + ms.invested)), 'aportes menos retiros')}
     ${tile('Pagado a deudas', esc(money0(ms.debtPaid)), 'tarjetas y préstamos')}
   </div>
   <section class="panel">
@@ -2051,12 +2242,12 @@ function viewPresupuesto() {
 
   const needs = sum(Object.entries(ms.byCat).filter(([c]) => NEEDS.has(c)).map(e => e[1]));
   const wants = ms.expense - needs;
-  const savings = ms.saved + ms.debtPaid;
+  const savings = ms.saved + ms.invested + ms.debtPaid;
   const inc = ms.income;
   const rule = [
     ['Necesidades', 0.5, needs, 'Vivienda, servicios, súper, transporte, salud, seguros…'],
     ['Deseos', 0.3, wants, 'Restaurantes, entretenimiento, ropa, suscripciones…'],
-    ['Ahorro y deudas', 0.2, savings, 'Aportes a metas y pagos a tarjetas y préstamos'],
+    ['Ahorro y deudas', 0.2, savings, 'Aportes a metas e inversiones y pagos a tarjetas y préstamos'],
   ];
 
   return `
@@ -2155,6 +2346,135 @@ function viewAhorro() {
       </div>
     </section>`;
   }).join('')}</div>` : `<div class="empty">Crea tu primera meta. Un buen comienzo es un fondo de emergencia de tres meses de gastos.<button class="btn btn-primary" data-action="goal-new">Nueva meta</button></div>`}`;
+}
+
+/* ---------- Inversiones ---------- */
+function portfolioSeries() {
+  const sinces = state.investments.map(v => v.history.map(h => h.date).sort()[0]).filter(Boolean).sort();
+  if (!sinces.length) return null;
+  const cur = mKey(today());
+  const firstKey = sinces[0].slice(0, 7);
+  const span = clamp(monthsBetween(parseISO(firstKey + '-01'), today()) + 1, 2, 12);
+  const months = Array.from({ length: span }, (_, i) => shiftMonth(cur, i - span + 1));
+  const ends = months.map(mk => { const [y, m] = mk.split('-').map(Number); const e = new Date(y, m, 0); return iso(e < today() ? e : today()); });
+  const value = ends.map(e => sum(state.investments.map(v => (v.since && v.since > e ? 0 : invValueAt(v, e) ?? 0))));
+  const contributed = ends.map(e => sum(state.investments.map(v => (v.since && v.since > e ? 0 : invContributedAt(v, e)))));
+  return { months, value, contributed };
+}
+
+function viewInversiones() {
+  const pf = portfolio();
+  const head = `<div class="page-head"><div><h1>Inversiones</h1><p>Tu portafolio: cuánto vale, cuánto has puesto y cuánto ha ganado.</p></div>
+    <div class="btn-row"><button class="btn btn-primary" data-action="inv-new">Agregar inversión</button></div></div>`;
+  afterRender.push(drawProjection);
+  if (!state.investments.length) return `${head}
+    <div class="empty">Registra tus inversiones (CETES, fondos, acciones, Afore, cripto) para ver su rendimiento, cómo están repartidas y cuánto podrían crecer.<button class="btn btn-primary" data-action="inv-new">Agregar inversión</button></div>
+    ${projectionPanel(pf)}`;
+
+  const ser = portfolioSeries();
+  if (ser) afterRender.push(() => {
+    const el = $('#ch-inv'); if (!el) return;
+    el.innerHTML = lineChart(el.clientWidth || 600, ser.months.map(monthShort),
+      [{ cls: 'k1', values: ser.value }, { cls: 'k2', values: ser.contributed }],
+      ser.months.map((mk, i) => `${monthLabel(mk)}\nValor: ${money(ser.value[i])}\nAportado: ${money(ser.contributed[i])}\nGanancia: ${signed(ser.value[i] - ser.contributed[i])}`),
+      'Valor del portafolio contra lo aportado');
+  });
+  const kinds = Object.entries(pf.byKind).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => [INV_KINDS[k] || 'Otro', v]);
+  const gainCls = pf.gain >= 0 ? 'pos' : 'neg';
+
+  return `${head}
+  ${semStrip(['diversif', 'invret'])}
+  <div class="tiles">
+    ${tile('Valor del portafolio', esc(money0(pf.value)), `${state.investments.length} ${state.investments.length === 1 ? 'inversión' : 'inversiones'}`, 'hero')}
+    ${tile('Aportado', esc(money0(pf.contributed)), 'capital neto que has puesto')}
+    ${tile('Ganancia', `<span class="${gainCls}">${esc(signed(pf.gain))}</span>`, pf.ret === null ? '' : `<span class="${gainCls}">${pf.ret >= 0 ? '+' : ''}${pct(pf.ret, 1)}</span> sobre lo aportado`)}
+    ${tile('Rendimiento al año', pf.annual === null ? '—' : `<span class="${pf.annual >= 0 ? 'pos' : 'neg'}">${pf.annual >= 0 ? '+' : ''}${pct(pf.annual, 1)}</span>`, pf.annual === null ? 'se calcula con 3 meses de historial' : `desde que las registraste · inflación ${pct((+state.settings.inflation || 0) / 100, 1)}`)}
+  </div>
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-head"><div><h2>Evolución</h2><p>Valor del portafolio contra lo que has aportado</p></div>
+        <div class="legend"><span><i class="s1"></i>Valor</span><span><i class="s2"></i>Aportado</span></div></div>
+      <div class="chart" id="ch-inv"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2>¿Cómo está repartido?</h2><p>Por tipo de inversión</p></div></div>
+      ${hbars(kinds, pf.value, 'del portafolio', 'Sin valor registrado.', true)}
+    </section>
+  </div>
+  <div class="grid-2">${pf.list.map(([v, ii]) => {
+    const share = pf.value > 0 ? Math.max(0, ii.value) / pf.value : 0;
+    const up = ii.gain >= 0;
+    return `<section class="panel">
+      <div class="entity-head"><div><h3>${esc(v.name)}</h3><p class="small muted">${esc(INV_KINDS[v.kind] || 'Inversión')}${v.platform ? ' · ' + esc(v.platform) : ''}</p></div>${ii.ret === null ? '' : pill(up ? 'good' : 'crit', `${up ? '+' : ''}${pct(ii.ret, 1)} total`)}</div>
+      <div><span class="big-num">${esc(money(ii.value))}</span> <span class="muted">valor actual</span></div>
+      ${meter(share)}
+      <div class="meter-legend"><span>${pct(share)} de tu portafolio</span><span>Aportado ${esc(money0(ii.contributed))}</span></div>
+      <dl class="kv">
+        <div><dt>Ganancia</dt><dd class="${up ? 'pos' : 'neg'}">${esc(signed(ii.gain))}</dd></div>
+        <div><dt>Al año, desde que la registraste</dt><dd>${ii.annual === null ? '<span class="muted">menos de 3 meses</span>' : `${ii.annual >= 0 ? '+' : ''}${pct(ii.annual, 1)}`}</dd></div>
+        <div><dt>Esperado al año</dt><dd>${+v.expected ? esc(String(+v.expected)) + '%' : '—'}</dd></div>
+        <div><dt>Último valor</dt><dd>${ii.lastVal ? esc(fmtDate(ii.lastVal.date, { day: 'numeric', month: 'short' })) : '—'}${ii.stale > 45 ? ' ' + pill('warn', 'Actualízalo') : ''}</dd></div>
+      </dl>
+      <div class="btn-row">
+        <button class="btn btn-primary btn-sm" data-action="inv-value" data-id="${esc(v.id)}">Actualizar valor</button>
+        <button class="btn btn-sm" data-action="inv-add" data-id="${esc(v.id)}">Aportar</button>
+        <button class="btn btn-sm" data-action="inv-withdraw" data-id="${esc(v.id)}">Retirar</button>
+        <button class="btn btn-ghost btn-sm" data-action="inv-edit" data-id="${esc(v.id)}">Editar</button>
+      </div>
+    </section>`;
+  }).join('')}</div>
+  ${projectionPanel(pf)}`;
+}
+
+function projectionDefaults(pf) {
+  const recent = statsRange(iso(daysAgo(89)), todayISO()).invested / 3;
+  return {
+    monthly: state.settings.projMonthly ?? Math.max(0, Math.round(recent / 100) * 100),
+    rate: state.settings.projRate ?? (pf.expected ? round2(pf.expected) : 8),
+    years: state.settings.projYears || 10,
+    infl: state.settings.inflation ?? 4,
+  };
+}
+function projectionPanel(pf) {
+  const d = projectionDefaults(pf);
+  return `<section class="panel">
+    <div class="panel-head"><div><h2>¿Cuánto puede crecer?</h2><p>Interés compuesto sobre tu portafolio de ${esc(money0(pf.value))} más un aporte cada mes.</p></div></div>
+    <div class="fields">
+      <div class="field half"><label for="proj-monthly">Aporte mensual</label><div class="money-input"><span>${esc(currencySymbol())}</span><input id="proj-monthly" type="text" inputmode="decimal" value="${d.monthly}"></div></div>
+      <div class="field half"><label for="proj-rate">Rendimiento anual esperado (%)</label><input id="proj-rate" type="text" inputmode="decimal" value="${d.rate}"><small>${pf.expected ? `El promedio esperado de tu portafolio es ${round2(pf.expected)}%.` : 'Usa una estimación conservadora.'}</small></div>
+      <div class="field half"><label for="proj-years">Años</label><input id="proj-years" type="text" inputmode="numeric" value="${d.years}"></div>
+      <div class="field half"><label for="proj-infl">Inflación anual estimada (%)</label><input id="proj-infl" type="text" inputmode="decimal" value="${d.infl}"><small>También se usa en el semáforo.</small></div>
+    </div>
+    <div id="proj-result"></div>
+    <div class="panel-head"><div class="legend"><span><i class="s1"></i>Con rendimientos</span><span><i class="s2"></i>Solo lo que aportas</span></div></div>
+    <div class="chart" id="ch-proj"></div>
+    <p class="small muted">Estimación con un rendimiento constante. En la realidad los rendimientos varían de un año a otro y pueden ser negativos.</p>
+  </section>`;
+}
+function drawProjection() {
+  const box = $('#proj-result'); if (!box) return;
+  const P = calc().invested;
+  const val = id => parseAmount($('#' + id).value);
+  const M = Math.max(0, val('proj-monthly') || 0);
+  const rate = Number.isFinite(val('proj-rate')) ? clamp(val('proj-rate'), -50, 100) : 0;
+  const years = clamp(Math.round(val('proj-years') || 10), 1, 60);
+  const infl = Number.isFinite(val('proj-infl')) ? clamp(val('proj-infl'), 0, 100) : 0;
+  const r = rate / 1200;
+  const fv = yr => { const n = yr * 12; return r ? P * Math.pow(1 + r, n) + M * (Math.pow(1 + r, n) - 1) / r : P + M * n; };
+  const final = fv(years), put = P + M * years * 12, real = final / Math.pow(1 + infl / 100, years);
+  box.innerHTML = `<div class="tiles">
+    ${tile(`En ${years} ${years === 1 ? 'año' : 'años'} tendrías`, esc(money0(final)), esc(monthYear(dateAfterMonths(years * 12))), 'hero')}
+    ${tile('Total aportado', esc(money0(put)), `hoy ${esc(money0(P))} + ${esc(money0(M))} al mes`)}
+    ${tile('Ganado por rendimientos', `<span class="${final - put >= 0 ? 'pos' : 'neg'}">${esc(signed(final - put))}</span>`)}
+    ${tile('En dinero de hoy', esc(money0(real)), `descontando ${pct(infl / 100, 1)} de inflación al año`)}
+  </div>`;
+  const el = $('#ch-proj'); if (!el) return;
+  const stepY = Math.max(1, Math.ceil(years / 10));
+  const pts = []; for (let yv = 0; yv <= years; yv += stepY) pts.push(yv); if (pts[pts.length - 1] !== years) pts.push(years);
+  el.innerHTML = lineChart(el.clientWidth || 600, pts.map(yv => (yv === 0 ? 'hoy' : `${yv}a`)),
+    [{ cls: 'k1', values: pts.map(fv) }, { cls: 'k2', values: pts.map(yv => P + M * yv * 12) }],
+    pts.map(yv => `${yv === 0 ? 'Hoy' : `Año ${yv}`}\nCon rendimientos: ${money0(fv(yv))}\nSolo aportes: ${money0(P + M * yv * 12)}`),
+    'Proyección del portafolio', { zero: true });
 }
 
 /* ---------- Deudas ---------- */
@@ -2610,6 +2930,56 @@ function goalForm(g) {
   });
 }
 
+function investmentForm(v) {
+  formDialog({
+    title: v ? 'Editar inversión' : 'Nueva inversión',
+    values: v ? { ...v } : { kind: 'etf' },
+    fields: [
+      { name: 'name', label: 'Nombre', required: true, placeholder: 'Ej. CETES, fondo indexado, Afore', autofocus: !v },
+      { name: 'kind', label: 'Tipo', type: 'select', options: Object.entries(INV_KINDS).map(([value, label]) => ({ value, label })) },
+      { name: 'platform', label: 'Dónde la tienes', placeholder: 'Ej. casa de bolsa, banco, app' },
+      { name: 'initial', label: v ? 'Capital aportado al registrarla' : 'Cuánto has aportado en total', type: 'money', required: true, min: 0, half: true, hint: v ? 'Los aportes y retiros que registres se suman aparte.' : 'Lo que pusiste de tu bolsillo, sin ganancias.' },
+      { name: 'value', label: 'Valor actual', type: 'money', required: true, min: 0, half: true, show: () => !v, hint: 'Lo que vale hoy según tu estado de cuenta.' },
+      { name: 'expected', label: 'Rendimiento anual esperado (%)', type: 'number', min: -100, max: 100, hint: 'Opcional. Se usa para la proyección.' },
+    ],
+    onSubmit: out => {
+      const data = { name: out.name, kind: out.kind, platform: out.platform, initial: out.initial || 0, expected: out.expected };
+      if (v) Object.assign(v, data);
+      else state.investments.push({ id: uid(), ...data, since: todayISO(), history: [{ date: todayISO(), value: out.value || 0 }] });
+      commit(v ? 'Inversión actualizada' : 'Inversión agregada');
+    },
+    onDelete: v ? () => { removeEntity('inv', v.id, 'investments'); commit('Inversión eliminada'); } : null,
+    deleteConfirm: v ? delConfirmText('inv', v.id) : '',
+  });
+}
+
+function investmentValueForm(v) {
+  const ii = invInfo(v);
+  const hist = [...v.history].sort((a, b) => b.date.localeCompare(a.date));
+  const list = `<div><div class="label" style="margin-bottom:4px">Valores registrados</div><div class="list">${hist.slice(0, 12).map(h => `
+    <div class="row"><span class="row-main">${esc(fmtDate(h.date))}</span><span class="row-amount">${esc(money(h.value))}</span>
+    ${hist.length > 1 ? `<button class="icon-btn" data-action="val-del" data-id="${esc(v.id)}" data-date="${esc(h.date)}" data-close aria-label="Borrar el valor del ${esc(fmtDate(h.date))}">${ICON_CLOSE}</button>` : ''}</div>`).join('')}</div></div>`;
+  formDialog({
+    title: `Actualizar valor · ${v.name}`,
+    intro: `<p class="muted small">Según tus registros hoy vale ${esc(money(ii.value))}. Escribe el valor que marca tu estado de cuenta o tu app; si eliges una fecha que ya tiene valor, se reemplaza.</p>`,
+    values: { value: '', date: todayISO() },
+    fields: [
+      { name: 'value', label: 'Valor', type: 'money', required: true, min: 0, half: true, autofocus: true },
+      { name: 'date', label: 'Fecha', type: 'date', required: true, half: true },
+    ],
+    submitLabel: 'Guardar valor',
+    onSubmit: out => {
+      if (out.date > todayISO()) return 'La fecha no puede ser futura.';
+      v.history = v.history.filter(h => h.date !== out.date);
+      v.history.push({ date: out.date, value: out.value });
+      v.history.sort((a, b) => a.date.localeCompare(b.date));
+      if (!v.since || out.date < v.since) v.since = out.date;
+      commit('Valor actualizado');
+    },
+  });
+  $('#modal-root .overlay:last-child .sheet-body').insertAdjacentHTML('beforeend', list);
+}
+
 function budgetForm() {
   const ms = monthStats(ui.month);
   const fields = state.categories.gasto.map(c => ({ name: c, label: c, type: 'money', half: true, min: 0, hint: ms.byCat[c] ? `Este mes: ${money0(ms.byCat[c])}` : '' }));
@@ -2754,6 +3124,17 @@ const actions = {
   'goal-edit': d => goalForm(byId('goals', d.id)),
   'goal-add': d => txForm(null, { type: 'aporte', to: ref('goal', d.id), desc: 'Aporte a ' + byId('goals', d.id).name }),
   'goal-withdraw': d => txForm(null, { type: 'retiro', from: ref('goal', d.id), desc: 'Retiro de ' + byId('goals', d.id).name }),
+  'inv-new': () => investmentForm(null),
+  'inv-edit': d => investmentForm(byId('investments', d.id)),
+  'inv-value': d => investmentValueForm(byId('investments', d.id)),
+  'inv-add': d => txForm(null, { type: 'inversion', to: ref('inv', d.id), desc: 'Aporte a ' + byId('investments', d.id).name }),
+  'inv-withdraw': d => txForm(null, { type: 'rescate', from: ref('inv', d.id), desc: 'Retiro de ' + byId('investments', d.id).name }),
+  'val-del': d => {
+    const v = byId('investments', d.id);
+    if (!v || v.history.length <= 1) { toast('Debe quedar al menos un valor registrado.'); return; }
+    v.history = v.history.filter(h => h.date !== d.date);
+    commit(`Se borró el valor del ${fmtDate(d.date)}`);
+  },
   'budget-edit': () => budgetForm(),
   'debt-tab': d => { ui.debtTab = d.tab; saveUI(); render(); },
   'plan-method': d => { state.settings.debtMethod = d.m; commit(); },
@@ -2795,9 +3176,22 @@ document.addEventListener('click', e => {
   fn({ ...el.dataset }, el);
 });
 
-let planT;
+let planT, projT;
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id && t.id.startsWith('proj-')) {
+    drawProjection();
+    clearTimeout(projT);
+    projT = setTimeout(() => {
+      const n = id => { const x = parseAmount($('#' + id)?.value); return Number.isFinite(x) ? x : null; };
+      state.settings.projMonthly = n('proj-monthly');
+      state.settings.projRate = n('proj-rate');
+      state.settings.projYears = n('proj-years') || 10;
+      const infl = n('proj-infl');
+      if (infl !== null) state.settings.inflation = infl;
+      state.updatedAt = Date.now(); invalidate(); saveLocal(); schedulePush();
+    }, 600);
+  }
   if (t.id === 'tx-q') { ui.txQuery = t.value; $('#tx-list').innerHTML = txListHTML(); }
   if (t.id === 'plan-budget') {
     const v = parseAmount(t.value);

@@ -225,11 +225,20 @@ p { margin: 0; }
   min-height: var(--nav-h);
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
+  letter-spacing: -0.01em;
   font-weight: 600;
-  border-radius: 22px;
+  border-radius: 20px;
   margin: 5px 0;
   min-width: 0;
+}
+@media (max-width: 899px) {
+  .nav { padding: 0 4px; }
+  .nav a svg { width: 21px; height: 21px; }
+}
+@media (max-width: 479px) {
+  .nav a .lbl[data-short] { font-size: 0; }
+  .nav a .lbl[data-short]::after { content: attr(data-short); font-size: 0.62rem; }
 }
 .nav a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .nav a svg, .icon-btn svg, .fab svg, .brand-mark svg {
@@ -699,6 +708,8 @@ tr.best td { background: var(--accent-soft); }
 .chart .line { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: var(--s1); opacity: 0.12; }
 .chart .dot { fill: var(--s1); stroke: var(--glass-strong); stroke-width: 2; }
+.chart .line.k2 { stroke: var(--s2); }
+.chart .dot.k2 { fill: var(--s2); }
 .chart .hit { fill: transparent; cursor: crosshair; }
 .chart .hit:hover { fill: var(--fg); opacity: 0.05; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); }
