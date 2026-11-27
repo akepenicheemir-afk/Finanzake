@@ -32,7 +32,7 @@ Las proyecciones son estimaciones: tu banco puede calcular intereses, IVA y pago
 
 ## Usarla
 
-La primera vez se abre con **datos de ejemplo** para que veas cómo funciona. Usa *Empezar desde cero* para borrar el ejemplo y registrar tus cuentas, tarjetas, préstamos y metas.
+La app se abre vacía, lista para tus datos. Elige tu moneda y sigue los **Primeros pasos** de Inicio: tu cuenta o efectivo, tus tarjetas y préstamos (opcionales) y tu primer movimiento. Si quieres ver cómo funciona antes, usa *Ver con datos de ejemplo* y luego *Empezar desde cero*.
 
 ### En tu computadora
 

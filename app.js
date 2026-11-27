@@ -900,6 +900,7 @@ function viewInicio() {
     ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : ms.rate >= 0 ? `Te queda <strong>${pct(ms.rate)}</strong> de lo que ganaste` : `Gastaste <strong>${pct(-ms.rate)}</strong> más de lo que ganaste`, 'hero')}
     ${tile('Deuda total', esc(money0(k.debt)), k.debt > 0 ? `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}` : 'sin deudas registradas')}
   </div>
+  ${setupPanel()}
   <div class="grid-2">
     <section class="panel">
       <div class="panel-head"><div><h2>Ingresos y gastos</h2><p>Últimos seis meses</p></div>
@@ -938,6 +939,25 @@ function viewInicio() {
     ${mod('inversiones') ? investmentsSummary() : ''}
   </div>` : ''}
   ${Object.keys(MODULES).some(mod) ? '' : modulesPanel('Actívalas solo si las necesitas. Las encuentras también en Ajustes.')}`;
+}
+
+function setupPanel() {
+  if (state.demo || state.settings.setupDone) return '';
+  const steps = [
+    [state.accounts.length > 0, 'Agrega tu cuenta de banco o tu efectivo', 'acc-new', 'Agregar cuenta'],
+    [state.cards.length > 0, 'Agrega tus tarjetas de crédito, si tienes', 'card-new', 'Agregar tarjeta'],
+    [state.loans.length > 0, 'Agrega tus préstamos, si tienes', 'loan-new', 'Agregar préstamo'],
+    [state.transactions.some(t => t.type === 'gasto' || t.type === 'ingreso'), 'Registra tu primer gasto o ingreso', 'tx-new', 'Registrar'],
+  ];
+  const done = steps.filter(x => x[0]).length;
+  if (done === steps.length) return '';
+  return `<section class="panel">
+    <div class="panel-head"><div><h2>Primeros pasos</h2><p>${done} de ${steps.length} listos. Tarjetas y préstamos son opcionales.</p></div><button class="btn btn-ghost btn-sm" data-action="setup-done">Ocultar</button></div>
+    <div class="list">${steps.map(([ok, text, act, label]) => `
+      <div class="row"><span class="row-icon${ok ? ' t-ingreso' : ''}" aria-hidden="true">${ok ? '✓' : '·'}</span>
+        <span class="row-main">${esc(text)}</span>
+        ${ok ? '<span class="small muted">Listo</span>' : `<button class="btn btn-sm" data-action="${act}">${esc(label)}</button>`}</div>`).join('')}</div>
+  </section>`;
 }
 
 function modulesPanel(intro) {
@@ -996,7 +1016,8 @@ function upcomingPayments() {
 
 function onboarding() {
   return `
-  <div class="page-head"><div><h1>Bienvenido a Finanzake</h1><p>Empieza con lo básico: dónde está tu dinero y lo que debes. Con eso ves tus ingresos, tus gastos, tus pagos próximos y tu plan para salir de deudas.</p></div></div>
+  <div class="page-head"><div><h1>Bienvenido a Finanzake</h1><p>Empieza con lo básico: dónde está tu dinero y lo que debes. Con eso ves tus ingresos, tus gastos, tus pagos próximos y tu plan para salir de deudas.</p></div>
+    <div class="field" style="width:auto;min-width:150px"><label for="set-currency">Moneda</label><select id="set-currency">${CURRENCIES.map(c => `<option ${state.settings.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div></div>
   <div class="grid-2">
     <section class="panel"><h2>1. Tus cuentas</h2><p class="muted">Cuenta de nómina, ahorro o el efectivo que traes. Solo necesitas el saldo de hoy.</p><div class="btn-row"><button class="btn btn-primary" data-action="acc-new">Agregar cuenta</button></div></section>
     <section class="panel"><h2>2. Tarjetas de crédito</h2><p class="muted">Límite, deuda actual, tasa anual y tus fechas de corte y de pago.</p><div class="btn-row"><button class="btn" data-action="card-new">Agregar tarjeta</button></div></section>
@@ -1956,6 +1977,7 @@ const actions = {
     commit(`Se borró el valor del ${fmtDate(d.date)}`);
   },
   'mod-on': d => setModule(d.module, true),
+  'setup-done': () => { state.settings.setupDone = true; commit(); },
   'budget-edit': () => budgetForm(),
   'debt-tab': d => { ui.debtTab = d.tab; saveUI(); render(); },
   'plan-method': d => { state.settings.debtMethod = d.m; commit(); },
@@ -2064,8 +2086,8 @@ addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout((
 function start() {
   loadUI();
   const local = loadLocal();
-  // los datos de ejemplo que nunca se editaron se regeneran para que sigan al día
-  state = local && !(local.demo && !local.updatedAt) ? normalize(local) : demoState((local && local.settings && local.settings.modules) || {});
+  // arranca vacía y lista para tus datos; un ejemplo que nunca se editó no se conserva
+  state = local && !(local.demo && !local.updatedAt) ? normalize(local) : emptyState();
   route();
   initCloud();
   if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {
