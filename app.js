@@ -69,10 +69,10 @@ const TYPES = {
   transferencia: { label: 'Transferencia', from: ['acc', 'card'], to: ['acc'], fromLabel: 'Desde', toLabel: 'Hacia', badge: '⇄' },
   pago_tarjeta:  { label: 'Pago de tarjeta', from: ['acc'], to: ['card'], fromLabel: 'Pagado desde', toLabel: 'Tarjeta', badge: 'TC' },
   pago_prestamo: { label: 'Pago de préstamo', from: ['acc'], to: ['loan'], fromLabel: 'Pagado desde', toLabel: 'Préstamo', badge: 'P' },
-  aporte:        { label: 'Aporte a ahorro', from: ['acc'], to: ['goal'], fromLabel: 'Desde', toLabel: 'Meta de ahorro', badge: 'A' },
-  retiro:        { label: 'Retiro de ahorro', from: ['goal'], to: ['acc'], fromLabel: 'Meta de ahorro', toLabel: 'Hacia', badge: 'R' },
-  inversion:     { label: 'Aporte a inversión', from: ['acc'], to: ['inv'], fromLabel: 'Desde', toLabel: 'Inversión', badge: 'IN' },
-  rescate:       { label: 'Retiro de inversión', from: ['inv'], to: ['acc'], fromLabel: 'Inversión', toLabel: 'Hacia', badge: 'RI' },
+  aporte:        { label: 'Aporte a ahorro', from: ['acc'], to: ['goal'], fromLabel: 'Desde', toLabel: 'Meta de ahorro', badge: 'A', module: 'ahorro' },
+  retiro:        { label: 'Retiro de ahorro', from: ['goal'], to: ['acc'], fromLabel: 'Meta de ahorro', toLabel: 'Hacia', badge: 'R', module: 'ahorro' },
+  inversion:     { label: 'Aporte a inversión', from: ['acc'], to: ['inv'], fromLabel: 'Desde', toLabel: 'Inversión', badge: 'IN', module: 'inversiones' },
+  rescate:       { label: 'Retiro de inversión', from: ['inv'], to: ['acc'], fromLabel: 'Inversión', toLabel: 'Hacia', badge: 'RI', module: 'inversiones' },
 };
 const ACC_KINDS = { debito: 'Cuenta bancaria', efectivo: 'Efectivo', inversion: 'Inversión', otro: 'Otro' };
 const CURRENCIES = ['MXN', 'USD', 'EUR', 'COP', 'ARS', 'CLP', 'PEN', 'GTQ', 'DOP', 'UYU', 'BOB', 'CRC'];
@@ -82,7 +82,7 @@ function emptyState() {
     version: 1,
     demo: false,
     updatedAt: 0,
-    settings: { currency: 'MXN', debtBudget: 0, debtMethod: 'avalancha', inflation: 4, projMonthly: null, projRate: null, projYears: 10 },
+    settings: { currency: 'MXN', modules: { presupuesto: false, ahorro: false, inversiones: false }, debtBudget: 0, debtMethod: 'avalancha', inflation: 4, projMonthly: null, projRate: null, projYears: 10 },
     categories: { gasto: [...DEFAULT_CATS.gasto], ingreso: [...DEFAULT_CATS.ingreso] },
     accounts: [], cards: [], loans: [], goals: [], investments: [],
     budgets: {},
@@ -104,8 +104,20 @@ function normalize(raw) {
   s.investments.forEach(v => { v.history = Array.isArray(v.history) ? v.history.filter(h => h && h.date).map(h => ({ date: String(h.date), value: Number(h.value) || 0 })) : []; });
   if (raw.budgets && typeof raw.budgets === 'object') s.budgets = raw.budgets;
   s.transactions.forEach(t => { t.amount = Number(t.amount) || 0; t.from = t.from || ''; t.to = t.to || ''; });
+  // módulos opcionales; quien ya tenía datos de un módulo lo conserva encendido
+  const rm = raw.settings && raw.settings.modules;
+  s.settings.modules = rm && typeof rm === 'object'
+    ? { presupuesto: !!rm.presupuesto, ahorro: !!rm.ahorro, inversiones: !!rm.inversiones }
+    : { presupuesto: Object.keys(s.budgets).length > 0, ahorro: s.goals.length > 0, inversiones: s.investments.length > 0 };
   return s;
 }
+
+const MODULES = {
+  presupuesto: { name: 'Presupuesto', desc: 'Pon un límite al mes por categoría y ve cuánto te queda.' },
+  ahorro: { name: 'Ahorro y metas', desc: 'Metas con fecha, cuánto apartar al mes y tu fondo de emergencia.' },
+  inversiones: { name: 'Inversiones', desc: 'Portafolio, rendimiento y simulador de crecimiento.' },
+};
+const mod = k => !!(state && state.settings.modules && state.settings.modules[k]);
 
 const hasData = s => s.accounts.length + s.cards.length + s.loans.length + s.goals.length + s.investments.length + s.transactions.length > 0;
 const INV_KINDS = {
@@ -122,15 +134,17 @@ const INV_KINDS = {
 const INV_SHORT = { deuda: 'Renta fija', etf: 'ETF', fondo: 'Fondo', acciones: 'Acciones', retiro: 'Retiro', cripto: 'Cripto', inmuebles: 'Inmuebles', negocio: 'Negocio', otro: 'Otro' };
 const DIVERSIFIED = new Set(['etf', 'fondo', 'retiro']);
 
-function demoState() {
+function demoState(modules = {}) {
   const s = emptyState();
   s.demo = true;
+  const on = { presupuesto: !!modules.presupuesto, ahorro: !!modules.ahorro, inversiones: !!modules.inversiones };
+  s.settings.modules = { ...on };
   const t = today();
   const start = new Date(t.getFullYear(), t.getMonth() - 5, 1);
   const since = iso(start);
   const id = { nomina: uid(), efectivo: uid(), oro: uid(), dep: uid(), auto: uid(), emerg: uid(), viaje: uid() };
   s.accounts = [
-    { id: id.nomina, name: 'Cuenta nómina', kind: 'debito', initial: 30000, since },
+    { id: id.nomina, name: 'Cuenta nómina', kind: 'debito', initial: 12000 + (on.ahorro ? 9000 : 0) + (on.inversiones ? 9000 : 0), since },
     { id: id.efectivo, name: 'Efectivo', kind: 'efectivo', initial: 1500, since },
   ];
   s.cards = [
@@ -140,11 +154,11 @@ function demoState() {
   s.loans = [
     { id: id.auto, name: 'Crédito automotriz', lender: 'Financiera Sur', original: 240000, initial: 172000, apr: 13.5, payment: 5900, payDay: 10, since },
   ];
-  s.goals = [
+  if (on.ahorro) s.goals = [
     { id: id.emerg, name: 'Fondo de emergencia', target: 60000, initial: 8000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 12, 1)), kind: 'emergencia', since },
     { id: id.viaje, name: 'Viaje de verano', target: 25000, initial: 4000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 7, 15)), kind: 'meta', since },
   ];
-  s.budgets = { Vivienda: 9500, Supermercado: 5500, Restaurantes: 2200, Transporte: 2200, Servicios: 1800, Entretenimiento: 1200, Suscripciones: 450, Ropa: 1000 };
+  if (on.presupuesto) s.budgets = { Vivienda: 9500, Supermercado: 5500, Restaurantes: 2200, Transporte: 2200, Servicios: 1800, Entretenimiento: 1200, Suscripciones: 450, Ropa: 1000 };
   s.settings.debtBudget = 14000;
 
   const rnd = mulberry32(20261127);
@@ -180,8 +194,8 @@ function demoState() {
     add(D(7), 'pago_tarjeta', 1500, 'Pago tarjeta departamental', '', A(id.nomina), C(id.dep));
     add(D(24), 'pago_tarjeta', 4500, 'Pago Tarjeta Oro', '', A(id.nomina), C(id.oro));
     add(D(10), 'pago_prestamo', 5900, 'Mensualidad del auto', '', A(id.nomina), 'loan:' + id.auto);
-    add(D(16), 'aporte', 2000, 'Ahorro quincenal', '', A(id.nomina), 'goal:' + id.emerg);
-    add(D(16), 'aporte', 1500, 'Ahorro para el viaje', '', A(id.nomina), 'goal:' + id.viaje);
+    if (on.ahorro) add(D(16), 'aporte', 2000, 'Ahorro quincenal', '', A(id.nomina), 'goal:' + id.emerg);
+    if (on.ahorro) add(D(16), 'aporte', 1500, 'Ahorro para el viaje', '', A(id.nomina), 'goal:' + id.viaje);
   }
   // inversiones: valor registrado al cierre de cada mes y aportes mensuales desde la nómina
   const invs = [
@@ -189,7 +203,7 @@ function demoState() {
     { name: 'Fondo indexado global', kind: 'etf', platform: 'Casa de bolsa', initial: 35000, start: 1.06, expected: 9, monthly: 1500, rets: [0.021, -0.032, 0.041, 0.015, -0.011, 0.028] },
     { name: 'Criptomonedas', kind: 'cripto', platform: 'Exchange', initial: 8000, start: 1, expected: 0, monthly: 0, rets: [-0.1, 0.16, -0.07, 0.12, -0.05, 0.04] },
   ];
-  invs.forEach(x => {
+  if (on.inversiones) invs.forEach(x => {
     const invId = uid();
     let v = x.initial * x.start;
     const history = [{ date: since, value: round2(v) }];
@@ -838,11 +852,13 @@ function txRow(t) {
 const VIEWS = { inicio: viewInicio, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
-  const fn = VIEWS[ui.view] || viewInicio;
+  const gated = MODULES[ui.view] && !mod(ui.view);
+  const fn = gated ? () => moduleOffView(ui.view) : VIEWS[ui.view] || viewInicio;
   $('#view').innerHTML = fn();
+  $$('.nav a[data-module]').forEach(a => { a.hidden = !mod(a.dataset.module); });
   $$('.nav a').forEach(a => { if (a.dataset.nav === ui.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#month-label').textContent = monthLabel(ui.month);
-  $('#month-switch').hidden = !['inicio', 'movimientos', 'presupuesto'].includes(ui.view);
+  $('#month-switch').hidden = gated || !['inicio', 'movimientos', 'presupuesto'].includes(ui.view);
   $('#demo-banner').hidden = !state.demo;
   drawCharts();
 }
@@ -881,8 +897,8 @@ function viewInicio() {
   <div class="tiles">
     ${tile('Ingresos', esc(money0(ms.income)), deltaText(ms.income, prev.income, true))}
     ${tile('Gastos', esc(money0(ms.expense)), deltaText(ms.expense, prev.expense, false))}
-    ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : `Tasa de ahorro: <strong>${pct(ms.rate)}</strong>`)}
-    ${tile('Patrimonio neto', esc(money0(k.netWorth)), `Tienes ${esc(money0(k.assets))} · debes ${esc(money0(k.debt))}`, 'hero')}
+    ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : ms.rate >= 0 ? `Te queda <strong>${pct(ms.rate)}</strong> de lo que ganaste` : `Gastaste <strong>${pct(-ms.rate)}</strong> más de lo que ganaste`, 'hero')}
+    ${tile('Deuda total', esc(money0(k.debt)), k.debt > 0 ? `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}` : 'sin deudas registradas')}
   </div>
   <div class="grid-2">
     <section class="panel">
@@ -891,7 +907,7 @@ function viewInicio() {
       <div class="chart" id="ch-flow"></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><div><h2>¿En qué se va tu dinero?</h2><p>Gastos por categoría · ${esc(label)}</p></div><a class="btn btn-sm" href="#presupuesto">Presupuesto</a></div>
+      <div class="panel-head"><div><h2>¿En qué se va tu dinero?</h2><p>Gastos por categoría · ${esc(label)}</p></div>${mod('presupuesto') ? '<a class="btn btn-sm" href="#presupuesto">Presupuesto</a>' : ''}</div>
       ${hbars(top, ms.expense)}
     </section>
     <section class="panel">
@@ -914,13 +930,38 @@ function viewInicio() {
         </div>` : `<div class="empty">Agrega tu cuenta de banco o tu efectivo para empezar a registrar movimientos.<button class="btn btn-primary" data-action="acc-new">Agregar cuenta</button></div>`}
     </section>
   </div>
-  <div class="grid-2">
+  ${mod('ahorro') || mod('inversiones') ? `<div class="grid-2">
     <section class="panel">
-      <div class="panel-head"><div><h2>Patrimonio neto</h2><p>Lo que tienes menos lo que debes, al cierre de cada mes</p></div></div>
+      <div class="panel-head"><div><h2>Patrimonio neto</h2><p>Lo que tienes menos lo que debes, al cierre de cada mes</p></div><span class="big-num" style="font-size:1.2rem">${esc(money0(k.netWorth))}</span></div>
       <div class="chart" id="ch-nw"></div>
     </section>
-    ${investmentsSummary()}
-  </div>`;
+    ${mod('inversiones') ? investmentsSummary() : ''}
+  </div>` : ''}
+  ${Object.keys(MODULES).some(mod) ? '' : modulesPanel('Actívalas solo si las necesitas. Las encuentras también en Ajustes.')}`;
+}
+
+function modulesPanel(intro) {
+  return `<section class="panel">
+    <div class="panel-head"><div><h2>Más herramientas (opcional)</h2><p>${esc(intro)}</p></div></div>
+    <div class="list">${Object.entries(MODULES).map(([k, m]) => `
+      <label class="module-row" for="mod-${k}">
+        <span class="row-main"><strong style="display:block">${esc(m.name)}</strong><span class="small muted">${esc(m.desc)}</span></span>
+        <input type="checkbox" class="switch mod-toggle" id="mod-${k}" data-module="${k}" ${mod(k) ? 'checked' : ''}>
+      </label>`).join('')}</div>
+  </section>`;
+}
+
+function moduleOffView(k) {
+  const m = MODULES[k];
+  return `<div class="page-head"><div><h1>${esc(m.name)}</h1><p>${esc(m.desc)}</p></div></div>
+  <div class="empty">Este módulo está apagado. Puedes activarlo y apagarlo cuando quieras sin perder tus datos.
+    <button class="btn btn-primary" data-action="mod-on" data-module="${k}">Activar ${esc(m.name.toLowerCase())}</button></div>`;
+}
+
+function setModule(k, on) {
+  state.settings.modules = { ...state.settings.modules, [k]: on };
+  if (state.demo) { const keep = { ...state.settings }; state = demoState(keep.modules); state.settings = { ...state.settings, ...keep }; }
+  commit(on ? `${MODULES[k].name}: activado. Ya aparece en el menú.` : `${MODULES[k].name}: desactivado. Tus datos se conservan.`);
 }
 
 function investmentsSummary() {
@@ -955,13 +996,13 @@ function upcomingPayments() {
 
 function onboarding() {
   return `
-  <div class="page-head"><div><h1>Bienvenido a Finanzake</h1><p>Empieza registrando dónde está tu dinero y lo que debes. Con eso calculamos tu patrimonio neto, tus pagos próximos y tu plan para salir de deudas.</p></div></div>
+  <div class="page-head"><div><h1>Bienvenido a Finanzake</h1><p>Empieza con lo básico: dónde está tu dinero y lo que debes. Con eso ves tus ingresos, tus gastos, tus pagos próximos y tu plan para salir de deudas.</p></div></div>
   <div class="grid-2">
     <section class="panel"><h2>1. Tus cuentas</h2><p class="muted">Cuenta de nómina, ahorro o el efectivo que traes. Solo necesitas el saldo de hoy.</p><div class="btn-row"><button class="btn btn-primary" data-action="acc-new">Agregar cuenta</button></div></section>
     <section class="panel"><h2>2. Tarjetas de crédito</h2><p class="muted">Límite, deuda actual, tasa anual y tus fechas de corte y de pago.</p><div class="btn-row"><button class="btn" data-action="card-new">Agregar tarjeta</button></div></section>
     <section class="panel"><h2>3. Préstamos</h2><p class="muted">Auto, hipoteca, personal o de nómina: saldo pendiente, tasa y mensualidad.</p><div class="btn-row"><button class="btn" data-action="loan-new">Agregar préstamo</button></div></section>
-    <section class="panel"><h2>4. Metas de ahorro</h2><p class="muted">Tu fondo de emergencia, un viaje o el enganche de una casa.</p><div class="btn-row"><button class="btn" data-action="goal-new">Crear meta</button></div></section>
   </div>
+  ${modulesPanel('Si quieres, agrega estas secciones. Puedes hacerlo después desde Ajustes.')}
   <div class="empty">¿Prefieres explorar primero? <button class="btn" data-action="demo-load">Ver con datos de ejemplo</button></div>`;
 }
 
@@ -974,14 +1015,14 @@ function viewMovimientos() {
   <div class="tiles">
     ${tile('Ingresos', `<span class="pos">${esc(money0(ms.income))}</span>`)}
     ${tile('Gastos', esc(money0(ms.expense)))}
-    ${tile('Ahorrado e invertido', esc(money0(ms.saved + ms.invested)), 'aportes menos retiros')}
+    ${tile('Balance del mes', `<span class="${ms.net < 0 ? 'neg' : ''}">${esc(money0(ms.net))}</span>`, 'ingresos menos gastos')}
     ${tile('Pagado a deudas', esc(money0(ms.debtPaid)), 'tarjetas y préstamos')}
   </div>
   <section class="panel">
     <div class="filters">
       <select id="tx-type" aria-label="Tipo de movimiento">
         <option value="">Todos los tipos</option>
-        ${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${ui.txType === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
+        ${Object.entries(TYPES).filter(([k, v]) => !v.module || mod(v.module) || ui.txType === k).map(([k, v]) => `<option value="${k}" ${ui.txType === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
       </select>
       <input id="tx-q" type="search" placeholder="Buscar por descripción o categoría" value="${esc(ui.txQuery)}" aria-label="Buscar">
     </div>
@@ -1400,6 +1441,7 @@ function viewAjustes() {
   const cloudNote = cloud ? 'Tus datos se guardan en tu cuenta y en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Exporta un respaldo de vez en cuando.';
   return `
   <div class="page-head"><div><h1>Ajustes</h1><p>${esc(cloudNote)}</p></div></div>
+  ${modulesPanel('Secciones extra. Apagarlas solo las oculta: tus datos se conservan.')}
   <div class="grid-2">
     <section class="panel">
       <div class="panel-head"><h2>Cuentas</h2><button class="btn btn-sm" data-action="acc-new">Agregar cuenta</button></div>
@@ -1572,7 +1614,7 @@ function txForm(existing, preset = {}) {
   }
   const missing = !state.accounts.length && !state.cards.length;
   const fields = [
-    { name: 'type', label: 'Tipo', type: 'chips', options: Object.entries(TYPES).map(([k, t]) => ({ value: k, label: t.label })), redraw: true,
+    { name: 'type', label: 'Tipo', type: 'chips', options: Object.entries(TYPES).filter(([k, t]) => !t.module || mod(t.module) || k === base.type).map(([k, t]) => ({ value: k, label: t.label })), redraw: true,
       onChange: v => {
         const ty = TYPES[v.type];
         const fo = entityOptions(ty.from || []), to = entityOptions(ty.to || []);
@@ -1913,6 +1955,7 @@ const actions = {
     v.history = v.history.filter(h => h.date !== d.date);
     commit(`Se borró el valor del ${fmtDate(d.date)}`);
   },
+  'mod-on': d => setModule(d.module, true),
   'budget-edit': () => budgetForm(),
   'debt-tab': d => { ui.debtTab = d.tab; saveUI(); render(); },
   'plan-method': d => { state.settings.debtMethod = d.m; commit(); },
@@ -1934,15 +1977,15 @@ const actions = {
   },
   'wipe': (d, el) => {
     if (!el.classList.contains('armed')) { el.classList.add('armed'); el.textContent = 'Confirmar: borrar todo'; return; }
-    const cur = state.settings.currency;
-    state = emptyState(); state.settings.currency = cur;
+    const cur = state.settings.currency, mods = state.settings.modules;
+    state = emptyState(); state.settings.currency = cur; state.settings.modules = mods;
     commit('Se borraron todos los datos');
   },
   'demo-load': () => { if (hasData(state) && !state.demo) { const { sheet, close } = openSheet('Cargar datos de ejemplo', `<p>Esto reemplaza tus datos actuales por datos de ejemplo. Exporta un respaldo antes si los quieres conservar.</p><div class="form-actions"><span class="spacer"></span><button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" id="do-demo">Reemplazar</button></div>`); sheet.querySelector('#do-demo').addEventListener('click', () => { close(); loadDemo(); }); } else loadDemo(); },
-  'demo-clear': () => { const cur = state.settings.currency; state = emptyState(); state.settings.currency = cur; commit('Listo. Empieza agregando tus cuentas.'); location.hash = '#inicio'; },
+  'demo-clear': () => { const cur = state.settings.currency, mods = state.settings.modules; state = emptyState(); state.settings.currency = cur; state.settings.modules = mods; commit('Listo. Empieza agregando tus cuentas.'); location.hash = '#inicio'; },
   'demo-keep': () => { state.demo = false; commit('Los datos de ejemplo ahora son tuyos para editar.'); },
 };
-function loadDemo() { const cur = state.settings.currency; state = demoState(); state.settings.currency = cur; invalidate(); saveLocal(); render(); toast('Datos de ejemplo cargados'); }
+function loadDemo() { const cur = state.settings.currency; state = demoState(state.settings.modules); state.settings.currency = cur; invalidate(); saveLocal(); render(); toast('Datos de ejemplo cargados'); }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
@@ -1984,6 +2027,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'tx-type') { ui.txType = t.value; $('#tx-list').innerHTML = txListHTML(); }
+  if (t.classList && t.classList.contains('mod-toggle')) setModule(t.dataset.module, t.checked);
   if (t.id === 'set-currency') { state.settings.currency = t.value; fmtCache.clear(); commit(`Moneda: ${t.value}`); }
   if (t.id === 'import-file' && t.files?.[0]) {
     const r = new FileReader();
@@ -2021,7 +2065,7 @@ function start() {
   loadUI();
   const local = loadLocal();
   // los datos de ejemplo que nunca se editaron se regeneran para que sigan al día
-  state = local && !(local.demo && !local.updatedAt) ? normalize(local) : demoState();
+  state = local && !(local.demo && !local.updatedAt) ? normalize(local) : demoState((local && local.settings && local.settings.modules) || {});
   route();
   initCloud();
   if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {

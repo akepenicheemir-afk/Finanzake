@@ -6,6 +6,8 @@ No tiene dependencias ni pasos de compilación: son archivos HTML, CSS y JavaScr
 
 ## Qué hace
 
+La app arranca con lo básico: **ingresos, gastos y deudas**. **Presupuesto**, **Ahorro y metas** e **Inversiones** son módulos opcionales que se activan en *Ajustes → Más herramientas*. Si apagas uno, sus datos no se borran, solo se ocultan.
+
 | Sección | Para qué sirve |
 |---|---|
 | **Inicio** | Ingresos, gastos, balance y tasa de ahorro del mes; patrimonio neto (lo que tienes menos lo que debes); alertas; gráfica de ingresos vs. gastos de 6 meses; gastos por categoría; próximos pagos; saldos de tus cuentas; evolución del patrimonio. |
