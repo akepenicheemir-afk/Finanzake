@@ -181,7 +181,7 @@ p { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- vidrio ---------- */
-.glass, .panel, .tile, .nav, .topbar-inner, .sheet, .demo-banner, .alert, .empty, .seg, .sem-chip {
+.glass, .panel, .tile, .nav, .topbar-inner, .sheet, .demo-banner, .alert, .empty, .seg {
   position: relative;
   background: linear-gradient(180deg, var(--glass-top), var(--glass));
   -webkit-backdrop-filter: blur(22px) saturate(170%);
@@ -206,7 +206,7 @@ p { margin: 0; }
   pointer-events: none;
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass, .panel, .tile, .nav, .topbar-inner, .sheet, .demo-banner, .alert, .empty, .seg, .sem-chip { background: var(--glass-strong); }
+  .glass, .panel, .tile, .nav, .topbar-inner, .sheet, .demo-banner, .alert, .empty, .seg { background: var(--glass-strong); }
 }
 
 /* ---------- estructura ---------- */
@@ -476,7 +476,7 @@ p { margin: 0; }
 .fab svg { stroke-width: 2.4; }
 @media (min-width: 900px) { .fab { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); } }
 
-/* ---------- luces de estado ---------- */
+/* ---------- estados ---------- */
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 0.74rem; font-weight: 600;
@@ -487,127 +487,21 @@ p { margin: 0; }
   color: var(--fg);
   white-space: nowrap;
 }
-.pill::before, .luz {
+.pill::before {
   content: "";
   width: 9px; height: 9px; border-radius: 50%;
   background: var(--none);
   flex: none;
   display: inline-block;
 }
-.pill.good::before, .luz.good { background: var(--good); box-shadow: 0 0 0 2px color-mix(in srgb, var(--good) 22%, transparent), 0 0 10px var(--good); }
-.pill.warn::before, .luz.warn { background: var(--warn); box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 25%, transparent), 0 0 10px var(--warn); }
-.pill.serious::before, .luz.serious { background: var(--serious); box-shadow: 0 0 0 2px color-mix(in srgb, var(--serious) 25%, transparent), 0 0 10px var(--serious); }
-.pill.crit::before, .luz.crit { background: var(--crit); box-shadow: 0 0 0 2px color-mix(in srgb, var(--crit) 25%, transparent), 0 0 12px var(--crit); }
+.pill.good::before { background: var(--good); box-shadow: 0 0 0 2px color-mix(in srgb, var(--good) 22%, transparent), 0 0 10px var(--good); }
+.pill.warn::before { background: var(--warn); box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 25%, transparent), 0 0 10px var(--warn); }
+.pill.serious::before { background: var(--serious); box-shadow: 0 0 0 2px color-mix(in srgb, var(--serious) 25%, transparent), 0 0 10px var(--serious); }
+.pill.crit::before { background: var(--crit); box-shadow: 0 0 0 2px color-mix(in srgb, var(--crit) 25%, transparent), 0 0 12px var(--crit); }
 .pill.plain::before { display: none; }
 
-/* semáforo: carcasa oscura en ambos temas, como uno real */
-.semaforo {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 9px;
-  padding: 11px;
-  border-radius: 26px;
-  background: linear-gradient(180deg, #262c4d, #0d1024);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -2px 6px rgba(0, 0, 0, 0.5), 0 16px 30px -14px rgba(8, 10, 30, 0.7);
-  flex: none;
-}
-.semaforo .lamp {
-  --c: #888;
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.35), transparent 42%), var(--c);
-  opacity: 0.16;
-  filter: saturate(0.5);
-  box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.35);
-}
-.semaforo .lamp.rojo { --c: #ff3b4a; }
-.semaforo .lamp.amarillo { --c: #ffc21a; }
-.semaforo .lamp.verde { --c: #22d36b; }
-.semaforo .lamp.on {
-  opacity: 1;
-  filter: none;
-  box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.25), 0 0 22px 5px color-mix(in srgb, var(--c) 65%, transparent);
-  animation: glow 2.6s ease-in-out infinite;
-}
-.semaforo.sm { flex-direction: row; gap: 5px; padding: 5px 7px; border-radius: 999px; }
-.semaforo.sm .lamp { width: 11px; height: 11px; }
-.semaforo.sm .lamp.on { box-shadow: 0 0 9px 2px color-mix(in srgb, var(--c) 70%, transparent); }
-.semaforo.lg .lamp { width: 44px; height: 44px; }
-@keyframes glow { 50% { filter: brightness(1.12); } }
-
-.sem-badge { display: inline-flex; text-decoration: none; border-radius: 999px; }
-.topbar-inner:has(.month-switch[hidden]) .sem-badge { margin-left: auto; }
-@media (min-width: 900px) {
-  .topbar-inner:has(.month-switch[hidden]) .sync { margin-left: auto; }
-  .topbar-inner:has(.month-switch[hidden]) .sem-badge { margin-left: 0; }
-}
-
-.sem-hero { flex-direction: row; align-items: flex-start; gap: 20px; }
-.sem-hero-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.sem-hero h2 { font-size: 1.4rem; }
-.sem-score { font-family: var(--font-display); font-weight: 700; font-size: 2.6rem; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.sem-score small { font-size: 1rem; color: var(--muted); font-weight: 500; letter-spacing: 0; }
-.sem-dots { display: flex; flex-wrap: wrap; gap: 7px; }
-.sem-dots .luz { width: 12px; height: 12px; }
-.sem-count { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.84rem; color: var(--muted); }
-.sem-count span { display: inline-flex; align-items: center; gap: 6px; }
-@media (max-width: 520px) {
-  .sem-hero { gap: 14px; }
-  .sem-hero .semaforo.lg .lamp { width: 32px; height: 32px; }
-  .sem-hero h2 { font-size: 1.15rem; }
-}
-
-.look { display: flex; flex-direction: column; gap: 8px; }
-.look-item {
-  display: flex; gap: 10px; align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-border);
-  text-decoration: none;
-  color: var(--fg);
-}
-.look-item .luz { margin-top: 5px; }
-.look-item strong { display: block; font-size: 0.9rem; }
-.look-item span.small { color: var(--muted); display: block; }
-.look-item:hover { border-color: var(--accent); }
-
-.sem-strip { display: flex; flex-wrap: wrap; gap: 8px; }
-.sem-chip {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 12px 7px 10px;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  text-decoration: none;
-  color: var(--fg);
-  min-width: 0;
-}
-.sem-chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.sem-chip .muted { white-space: nowrap; }
-
-.sem-list { display: flex; flex-direction: column; }
-.sem-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: start;
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  color: var(--fg);
-  text-decoration: none;
-}
-.sem-list > .sem-row:first-child { border-top: 0; padding-top: 4px; }
-.sem-row .semaforo { grid-row: span 2; }
-.sem-row-title { font-weight: 600; }
-.sem-row-value { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sem-row-body { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; min-width: 0; }
-.sem-row-body .tip { color: var(--fg); }
-.sem-row-body .rule { color: var(--muted); font-size: 0.76rem; }
-.sem-hist { display: flex; gap: 10px; flex-wrap: wrap; }
-.sem-hist span { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.68rem; color: var(--muted); }
-.sem-hist .luz { width: 11px; height: 11px; }
-.sem-row:hover .sem-row-title { color: var(--accent); }
+.topbar-inner:has(.month-switch[hidden]) .sync,
+.topbar-inner:has(.month-switch[hidden]) .settings-mobile { margin-left: auto; }
 
 .meter { height: 9px; border-radius: 99px; background: var(--line); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08); }
 .meter > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); max-width: 100%; }
@@ -873,7 +767,6 @@ tr.best td { background: var(--accent-soft); }
       <span class="brand-name">Finanzake</span>
     </div>
     <a href="#inicio" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a>
-    <a href="#semaforo" data-nav="semaforo" class="nav-wide"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/></svg><span>Semáforo</span></a>
     <a href="#movimientos" data-nav="movimientos" aria-label="Movimientos"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span class="lbl" data-short="Movs.">Movimientos</span></a>
     <a href="#presupuesto" data-nav="presupuesto" aria-label="Presupuesto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span class="lbl" data-short="Presup.">Presupuesto</span></a>
     <a href="#ahorro" data-nav="ahorro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Ahorro</span></a>
@@ -895,7 +788,6 @@ tr.best td { background: var(--accent-soft); }
           <button class="icon-btn" data-action="month-next" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
         </div>
         <span class="sync" id="sync" data-state="local">Guardado en este dispositivo</span>
-        <a class="sem-badge" id="sem-badge" href="#semaforo" aria-label="Ver semáforo financiero"></a>
         <a class="icon-btn settings-mobile" href="#ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
       </div>
     </header>
@@ -1270,7 +1162,7 @@ const currencySymbol = () => { try { return nf(0).formatToParts(0).find(p => p.t
    Cálculos financieros
    ========================================================= */
 let cache = null;
-function invalidate() { cache = null; healthCache = {}; }
+function invalidate() { cache = null; }
 
 const ref = (kind, id) => `${kind}:${id}`;
 const splitRef = r => { const i = String(r || '').indexOf(':'); return i < 0 ? ['', ''] : [r.slice(0, i), r.slice(i + 1)]; };
@@ -1441,16 +1333,6 @@ function statsRange(from, to) {
 }
 
 const daysAgo = n => { const d = today(); d.setDate(d.getDate() - n); return d; };
-/** Ventana que evalúa el semáforo: el mes elegido o, si es el mes en curso, los últimos 30 días
- *  (para que el día 3 del mes no salga todo en rojo porque aún no llega la quincena). */
-function windowFor(key) {
-  const cur = mKey(today());
-  if (key > cur) return null;
-  if (key === cur) return { from: iso(daysAgo(29)), to: todayISO(), end: todayISO(), prevEnd: iso(daysAgo(30)), label: 'últimos 30 días', rolling: true };
-  const [y, m] = key.split('-').map(Number);
-  return { from: `${key}-01`, to: iso(new Date(y, m, 0)), end: iso(new Date(y, m, 0)), prevEnd: iso(new Date(y, m - 1, 0)), label: monthLabel(key), rolling: false };
-}
-const avgIncome90 = () => statsRange(iso(daysAgo(89)), todayISO()).income / 3;
 
 function avgMonthlyExpense(n = 3) {
   const cur = mKey(today());
@@ -1627,13 +1509,6 @@ function entityOptions(kinds) {
   return out;
 }
 
-/* =========================================================
-   Semáforo financiero
-   ========================================================= */
-const LIGHT = { good: 'Verde', warn: 'Amarillo', crit: 'Rojo', none: 'Sin datos' };
-const LIGHT_MSG = { good: 'Vas bien', warn: 'Ponle atención', crit: 'Aquí vas mal', none: 'Faltan datos' };
-const SCORE = { good: 100, warn: 50, crit: 0 };
-const worstOf = list => list.includes('crit') ? 'crit' : list.includes('warn') ? 'warn' : list.includes('good') ? 'good' : 'none';
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money0(Math.abs(n));
 
 function emergencyInfo() {
@@ -1643,222 +1518,7 @@ function emergencyInfo() {
   const fund = em.length ? sum(em.map(g => k.goal[g.id] ?? 0)) : sum(Object.values(k.goal));
   return { avgExp, fund, coverage: avgExp > 0 ? fund / avgExp : null, flagged: em.length > 0 };
 }
-function savingsFor(w) {
-  if (!w) return { status: 'none' };
-  const s = statsRange(w.from, w.to);
-  if (!(s.income > 0)) return { status: s.expense > 0 ? 'crit' : 'none', s, rate: null };
-  const rate = s.net / s.income;
-  return { status: rate >= 0.2 ? 'good' : rate >= 0.1 ? 'warn' : 'crit', s, rate };
-}
-function budgetFor(key) {
-  const cats = Object.entries(state.budgets).filter(([, v]) => +v > 0);
-  if (!cats.length || key > mKey(today())) return { status: 'none', over: [], near: [] };
-  const ms = monthStats(key);
-  const over = cats.filter(([c, l]) => (ms.byCat[c] || 0) > +l).map(([c, l]) => ({ c, sp: ms.byCat[c], l: +l }));
-  const near = cats.filter(([c, l]) => { const r = (ms.byCat[c] || 0) / +l; return r >= 0.85 && r <= 1; }).map(([c]) => c);
-  const total = sum(cats.map(([, l]) => +l)), spent = sum(cats.map(([c]) => ms.byCat[c] || 0));
-  let progress = 1;
-  if (key === mKey(today())) { const t = today(); progress = t.getDate() / daysInMonth(t.getFullYear(), t.getMonth()); }
-  const fast = progress < 1 && spent > total * progress * 1.1 + 0.01;
-  const status = over.length >= 2 || spent > total ? 'crit' : over.length === 1 || fast ? 'warn' : 'good';
-  return { status, over, near, total, spent, progress, fast };
-}
-/** Tendencia entre el cierre del periodo anterior y el cierre del periodo (solo con lo ya registrado entonces). */
-function trendFor(w, kind) {
-  if (!w) return { status: 'none' };
-  const a = balancesAt(w.prevEnd, w.prevEnd), b = balancesAt(w.end, w.prevEnd);
-  const n = Object.keys(a.acc).length + Object.keys(a.goal).length + Object.keys(a.card).length + Object.keys(a.loan).length + Object.keys(a.inv).length;
-  if (!n) return { status: 'none' };
-  if (kind === 'nw') {
-    const from = netWorthOf(a), to = netWorthOf(b), diff = to - from;
-    const flat = Math.max(1, Math.abs(from) * 0.003);
-    return { status: diff > flat ? 'good' : diff < -flat ? 'crit' : 'warn', diff, from, to };
-  }
-  const from = debtOf(a), to = debtOf(b), diff = to - from;
-  if (from < 0.5 && to < 0.5) return { status: 'good', diff: 0, from: 0, to: 0, free: true };
-  const flat = Math.max(1, from * 0.002);
-  return { status: diff < -flat ? 'good' : diff > flat ? 'crit' : 'warn', diff, from, to };
-}
 
-let healthCache = {};
-function health(key = ui.month) {
-  if (healthCache[key]) return healthCache[key];
-  const k = calc();
-  const w = windowFor(key);
-  const cur = mKey(today());
-  const endKey = key > cur ? cur : key;
-  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(endKey, i - 5));
-  const items = [];
-  const add = o => items.push(o);
-  const inc = avgIncome90();
-  const cards = state.cards.map(c => [c, cardInfo(c)]);
-  const loans = state.loans.map(l => [l, loanInfo(l)]);
-
-  /* ---- Riesgos: tu situación de hoy ---- */
-  if (cards.length) {
-    const limit = sum(cards.map(([, ci]) => ci.limit)), debt = sum(cards.map(([, ci]) => ci.debt));
-    const u = limit ? debt / limit : 0;
-    const worst = cards.reduce((a, b) => (b[1].util > a[1].util ? b : a));
-    let status = u < 0.3 ? 'good' : u < 0.6 ? 'warn' : 'crit';
-    if (worst[1].util >= 0.9) status = 'crit';
-    else if (status === 'good' && worst[1].util >= 0.6) status = 'warn';
-    const toPay = sum(cards.map(([, ci]) => Math.max(0, ci.debt - ci.limit * 0.3)));
-    add({ id: 'util', group: 'riesgo', name: 'Uso de tarjetas', value: pct(u), status, link: '#deudas',
-      detail: `Debes ${money0(debt)} de ${money0(limit)} de línea. La más usada es ${worst[0].name} (${pct(worst[1].util)}).`,
-      tip: toPay > 0 ? `Abona ${money0(toPay)} para dejar cada tarjeta debajo de 30% de su línea.` : 'Mantén cada tarjeta debajo de 30% de su línea; cuida tu historial crediticio.',
-      rule: 'Verde menos de 30% · Amarillo 30–60% · Rojo 60% o más, o una tarjeta arriba de 90%' });
-  }
-  const mins = sum(cards.map(([, ci]) => ci.minPay)) + sum(loans.map(([l, li]) => (li.bal > 0.5 ? +l.payment || 0 : 0)));
-  if (cards.length || loans.length) {
-    const base = { id: 'dti', group: 'riesgo', name: 'Carga de deudas', link: '#deudas', rule: 'Pagos mínimos contra ingreso: Verde menos de 20% · Amarillo 20–36% · Rojo más de 36%' };
-    if (mins <= 0.5) add({ ...base, value: '0%', status: 'good', detail: 'No tienes pagos de deuda pendientes.', tip: 'Usa tus tarjetas solo por lo que puedas pagar completo.' });
-    else if (!(inc > 0)) add({ ...base, value: '—', status: 'none', detail: `Pagas ${money0(mins)} al mes en mínimos y mensualidades.`, tip: 'Registra tus ingresos para medir cuánto se llevan tus deudas.' });
-    else {
-      const r = mins / inc;
-      const status = r < 0.2 ? 'good' : r < 0.36 ? 'warn' : 'crit';
-      add({ ...base, value: pct(r), status, detail: `Tus pagos mínimos y mensualidades (${money0(mins)}) son ${pct(r)} de tu ingreso promedio de ${money0(inc)} al mes.`,
-        tip: status === 'good' ? 'Tienes margen. Evita sumar deudas nuevas.' : 'No tomes deuda nueva y usa el plan de pago para liquidar primero la más cara.' });
-    }
-  }
-  const intMonth = sum(cards.map(([, ci]) => ci.monthlyInterest)) + sum(loans.map(([l, li]) => li.bal * (+l.apr || 0) / 1200));
-  if (intMonth > 0.5) {
-    const priciest = [...cards.filter(([, ci]) => ci.debt > 0.5).map(([c]) => c), ...loans.filter(([, li]) => li.bal > 0.5).map(([l]) => l)].sort((a, b) => (+b.apr || 0) - (+a.apr || 0))[0];
-    const base = { id: 'interest', group: 'riesgo', name: 'Costo de intereses', value: `${money0(intMonth)}/mes`, link: '#deudas', rule: 'Intereses contra ingreso: Verde menos de 5% · Amarillo 5–10% · Rojo más de 10%' };
-    const tip = priciest ? `Lo más caro es ${priciest.name} (${+priciest.apr || 0}% anual): ahí rinde más cada peso extra.` : '';
-    if (!(inc > 0)) add({ ...base, status: 'none', detail: `Pagas cerca de ${money0(intMonth)} al mes en intereses.`, tip });
-    else { const r = intMonth / inc; add({ ...base, status: r < 0.05 ? 'good' : r < 0.1 ? 'warn' : 'crit', detail: `Pagas cerca de ${money0(intMonth)} al mes en intereses, ${pct(r, 1)} de tu ingreso.`, tip }); }
-  }
-  const em = emergencyInfo();
-  {
-    const base = { id: 'emergency', group: 'riesgo', name: 'Fondo de emergencia', link: '#ahorro', rule: 'Verde 3 meses de gastos o más · Amarillo 1–3 meses · Rojo menos de 1 mes' };
-    if (em.coverage === null) add({ ...base, value: '—', status: 'none', detail: 'Aún no hay gastos registrados para calcularlo.', tip: 'Registra tus gastos de un mes.' });
-    else {
-      const c = em.coverage;
-      add({ ...base, value: `${c.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ${c >= 0.95 && c < 1.05 ? 'mes' : 'meses'}`, status: c >= 3 ? 'good' : c >= 1 ? 'warn' : 'crit',
-        detail: `Tienes ${money0(em.fund)} ${em.flagged ? 'en tu fondo de emergencia' : 'en metas de ahorro'}; tus gastos promedian ${money0(em.avgExp)} al mes.`,
-        tip: c < 3 ? `Te faltan ${money0(em.avgExp * 3 - em.fund)} para cubrir 3 meses.` : 'Bien cubierto. El siguiente objetivo son 6 meses.' });
-    }
-  }
-  if (cards.length || loans.length) {
-    const up = upcomingPayments().filter(u => !u.paid);
-    const urgent = up.filter(u => u.days <= 2), soon = up.filter(u => u.days <= 7);
-    const next = up[0];
-    add({ id: 'dues', group: 'riesgo', name: 'Pagos próximos', link: '#deudas', status: urgent.length ? 'crit' : soon.length ? 'warn' : 'good',
-      value: up.length ? `${up.length} ${up.length === 1 ? 'pendiente' : 'pendientes'}` : 'Al corriente',
-      detail: next ? `El siguiente es ${next.name}, vence ${dueText(next.date)}.` : 'No tienes pagos pendientes en los próximos 31 días.',
-      tip: urgent.length ? `Paga ya ${urgent.map(u => u.name).join(' y ')} para evitar recargos e intereses.` : soon.length ? 'Programa estos pagos esta semana.' : 'Sigue pagando antes de la fecha límite.',
-      rule: 'Verde nada vence en 7 días · Amarillo vence en 3 a 7 días · Rojo vence en 2 días o menos' });
-  }
-  if (state.accounts.length) {
-    const neg = state.accounts.filter(a => (k.acc[a.id] ?? 0) < -0.005);
-    const liquid = sum(state.accounts.map(a => Math.max(0, k.acc[a.id] ?? 0)));
-    const need = em.avgExp * 0.25;
-    add({ id: 'cash', group: 'riesgo', name: 'Dinero disponible', value: money0(liquid), link: '#inicio',
-      status: neg.length ? 'crit' : liquid < need ? 'warn' : 'good',
-      detail: neg.length ? `En negativo: ${neg.map(a => a.name).join(', ')}.` : `Tienes ${money0(liquid)} en tus cuentas, fuera de tus metas.`,
-      tip: neg.length ? 'Registra el ingreso que falta o transfiere para cubrir ese saldo.' : liquid < need ? 'Te alcanza para menos de una semana de gastos.' : 'Tienes para tus gastos inmediatos.',
-      rule: 'Verde al menos una semana de gastos · Amarillo menos de una semana · Rojo alguna cuenta en negativo' });
-  }
-
-  const pf = state.investments.length ? portfolio() : null;
-  if (pf && pf.value > 0) {
-    const kinds = Object.entries(pf.byKind).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]);
-    const [topKind, topVal] = kinds[0];
-    const share = topVal / pf.value;
-    const risky = (pf.byKind.cripto || 0) / pf.value;
-    let status = share < 0.5 ? 'good' : share < 0.8 ? 'warn' : 'crit';
-    if (DIVERSIFIED.has(topKind) && status !== 'good') status = status === 'crit' ? 'warn' : 'good';
-    if (risky > 0.2 && status === 'good') status = 'warn';
-    add({ id: 'diversif', group: 'riesgo', name: 'Diversificación', value: `${pct(share)} en ${INV_SHORT[topKind] || 'Otro'}`, status, link: '#inversiones',
-      detail: `Tu portafolio vale ${money0(pf.value)}, repartido en ${kinds.length} ${kinds.length === 1 ? 'tipo' : 'tipos'} de inversión${risky > 0 ? `; ${pct(risky)} está en criptomonedas` : ''}.`,
-      tip: status === 'good' ? 'Buen reparto. Revísalo una o dos veces al año.'
-        : risky > 0.2 && share < 0.8 && topKind !== 'cripto' ? 'Las criptomonedas son muy volátiles: mantenlas como una parte pequeña del portafolio.'
-        : `Tienes ${pct(share)} en ${(INV_KINDS[topKind] || 'un solo tipo').toLowerCase()}. Repartir entre varios tipos reduce el golpe si uno cae.`,
-      rule: 'Verde ningún tipo pasa de 50% (o es un fondo diversificado) y cripto hasta 20% · Amarillo 50–80% · Rojo más de 80% en un solo tipo' });
-  }
-
-  /* ---- Progreso: cómo vas en el periodo, con historial ---- */
-  const hist = fn => months.map(m => [m, fn(m)]);
-  {
-    const sv = savingsFor(w);
-    const s = sv.s;
-    add({ id: 'savings', group: 'progreso', name: 'Tasa de ahorro', link: '#movimientos', status: sv.status,
-      value: sv.rate === null || sv.rate === undefined ? '—' : pct(sv.rate),
-      detail: s && (s.income || s.expense) ? `Ingresaste ${money0(s.income)} y gastaste ${money0(s.expense)} (${w.label}).` : 'Sin ingresos ni gastos en este periodo.',
-      tip: sv.rate === null || sv.rate === undefined ? 'Registra tus ingresos y gastos.' : sv.rate < 0.2 ? `Para llegar a 20% necesitas gastar ${money0(s.expense - s.income * 0.8)} menos.` : 'Excelente. Lleva ese excedente a tus metas o a tus deudas.',
-      rule: 'Lo que te queda de tus ingresos: Verde 20% o más · Amarillo 10–20% · Rojo menos de 10%',
-      history: hist(m => savingsFor(windowFor(m)).status) });
-  }
-  {
-    const b = budgetFor(key);
-    const base = { id: 'budget', group: 'progreso', name: 'Presupuesto', link: '#presupuesto', rule: 'Verde todo dentro del límite · Amarillo una categoría excedida o gasto más rápido que el mes · Rojo dos o más excedidas o el total excedido' };
-    if (b.status === 'none') add({ ...base, status: 'none', value: '—', detail: 'No tienes límites definidos para este mes.', tip: 'Define cuánto quieres gastar por categoría en Presupuesto.' });
-    else add({ ...base, status: b.status,
-      value: b.over.length ? `${b.over.length} ${b.over.length === 1 ? 'excedida' : 'excedidas'}` : pct(b.total ? b.spent / b.total : 0),
-      detail: `Llevas ${money0(b.spent)} de ${money0(b.total)} presupuestados en ${monthLabel(key)}${b.progress < 1 ? `, con ${pct(b.progress)} del mes transcurrido` : ''}.`,
-      tip: b.over.length ? `Te pasaste en ${b.over.map(o => `${o.c} (+${money0(o.sp - o.l)})`).join(', ')}.` : b.fast ? 'Vas gastando más rápido de lo que avanza el mes.' : b.near.length ? `Casi al límite: ${b.near.join(', ')}.` : 'Todas tus categorías van dentro del límite.',
-      history: hist(m => budgetFor(m).status) });
-  }
-  if (state.goals.length) {
-    const rated = state.goals.map(g => {
-      const gi = goalInfo(g);
-      const st = gi.remaining <= 0 ? 'good' : gi.monthsLeft !== null && gi.monthsLeft <= 0 ? 'crit' : gi.perMonth !== null && !(gi.pace >= gi.perMonth * 0.95) ? 'warn' : 'good';
-      return { g, gi, st };
-    });
-    const ok = rated.filter(r => r.st === 'good').length;
-    const behind = rated.filter(r => r.st !== 'good').sort((a, b) => (a.st === 'crit' ? -1 : 1) - (b.st === 'crit' ? -1 : 1));
-    const first = behind[0];
-    add({ id: 'goals', group: 'progreso', name: 'Metas de ahorro', link: '#ahorro', status: worstOf(rated.map(r => r.st)),
-      value: `${ok} de ${rated.length} a tiempo`,
-      detail: `Llevas ${money0(sum(rated.map(r => r.gi.saved)))} de ${money0(sum(rated.map(r => r.gi.target)))} en tus metas.`,
-      tip: !first ? 'Todas tus metas van al ritmo necesario.' : first.st === 'crit' ? `${first.g.name} pasó su fecha sin completarse: ajusta la fecha o la meta.` : `${first.g.name}: aparta ${money0(first.gi.perMonth)} al mes (hoy apartas ${money0(Math.max(0, first.gi.pace))}).`,
-      rule: 'Verde todas a tiempo · Amarillo alguna atrasada · Rojo alguna venció sin completarse' });
-  }
-  {
-    const t = trendFor(w, 'nw');
-    add({ id: 'nw', group: 'progreso', name: 'Patrimonio neto', link: '#inicio', status: t.status,
-      value: t.status === 'none' ? '—' : signed(t.diff),
-      detail: t.status === 'none' ? 'Necesita al menos un mes de historial desde que registraste tus cuentas.' : `Pasó de ${money0(t.from)} a ${money0(t.to)} (${w.label}).`,
-      tip: t.status === 'crit' ? 'Bajó: gastaste más de lo que ingresaste o tus deudas crecieron. Revisa tus gastos más grandes.' : t.status === 'good' ? 'Sube: lo que tienes menos lo que debes va en aumento.' : t.status === 'warn' ? 'Sin cambios este periodo.' : 'Vuelve en unas semanas.',
-      rule: 'Verde sube · Amarillo sin cambio · Rojo baja',
-      history: hist(m => trendFor(windowFor(m), 'nw').status) });
-  }
-  if (cards.length || loans.length) {
-    const t = trendFor(w, 'debt');
-    add({ id: 'debt', group: 'progreso', name: 'Reducción de deuda', link: '#deudas', status: t.status,
-      value: t.status === 'none' ? '—' : t.free ? 'Sin deuda' : signed(t.diff),
-      detail: t.status === 'none' ? 'Necesita al menos un mes de historial desde que registraste tus deudas.' : t.free ? 'No tienes deudas.' : `Tu deuda pasó de ${money0(t.from)} a ${money0(t.to)} (${w.label}).`,
-      tip: t.status === 'crit' ? 'Subió: tus compras con tarjeta superaron lo que pagaste.' : t.status === 'good' ? (t.free ? 'Sigue así.' : `Bajaste ${money0(-t.diff)}. Sigue así.`) : t.status === 'warn' ? 'No se movió: abona más que el mínimo.' : 'Vuelve en unas semanas.',
-      rule: 'Verde baja · Amarillo sin cambio · Rojo sube',
-      history: hist(m => trendFor(windowFor(m), 'debt').status) });
-  }
-  if (pf && pf.value > 0) {
-    const infl = (+state.settings.inflation || 0) / 100;
-    const base = { id: 'invret', group: 'progreso', name: 'Rendimiento de inversiones', link: '#inversiones',
-      rule: `Rendimiento anual contra la inflación (${pct(infl, 1)}): Verde la supera · Amarillo positivo pero debajo · Rojo negativo` };
-    if (pf.annual === null) {
-      add({ ...base, status: 'none', value: pf.ret === null ? '—' : `${pf.ret >= 0 ? '+' : ''}${pct(pf.ret, 1)} total`,
-        detail: 'Se necesitan al menos 3 meses de historial para calcular el rendimiento anual.', tip: 'Actualiza el valor de tus inversiones cada mes.' });
-    } else {
-      const a = pf.annual;
-      const status = a >= infl ? 'good' : a >= 0 ? 'warn' : 'crit';
-      add({ ...base, status, value: `${a >= 0 ? '+' : ''}${pct(a, 1)} anual`,
-        detail: `Ganancia de ${signed(pf.gain)} sobre ${money0(pf.contributed)} aportados. Anualizado desde que registraste tus inversiones.`,
-        tip: status === 'good' ? `Le ganas a la inflación por ${pct(a - infl, 1)} al año.` : status === 'warn' ? 'Ganas, pero menos que la inflación: tu dinero pierde poder de compra.' : 'Vas en pérdida. Si es dinero de largo plazo, evita vender por pánico y revisa tu diversificación.' });
-    }
-  }
-
-  const rated = items.filter(i => i.status !== 'none');
-  const score = rated.length ? Math.round(sum(rated.map(i => SCORE[i.status])) / rated.length) : null;
-  const reds = items.filter(i => i.status === 'crit'), yellows = items.filter(i => i.status === 'warn'), greens = items.filter(i => i.status === 'good');
-  const status = score === null ? 'none' : reds.length >= 2 || score < 45 ? 'crit' : reds.length === 1 || score < 75 ? 'warn' : 'good';
-  const names = l => l.map(i => i.name.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' y $1');
-  const headline = status === 'none' ? 'Registra tus datos para encender el semáforo.'
-    : status === 'good' ? 'Vas bien. Sigue así.'
-    : status === 'crit' ? `Mira aquí: vas mal en ${names(reds.length ? reds : yellows.slice(0, 2))}.`
-    : reds.length ? `Mira aquí: ${names(reds)} está en rojo.` : `Vas bien, pero cuida ${names(yellows.slice(0, 2))}.`;
-  return (healthCache[key] = { items, score, status, reds, yellows, greens, w, headline, months });
-}
 
 /* =========================================================
    Gráficas (SVG a mano)
@@ -1953,14 +1613,6 @@ function drawCharts() {
 const tile = (label, value, sub = '', cls = '') => `<div class="tile ${cls}"><div class="tile-label">${label}</div><div class="tile-value">${value}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
 const pill = (kind, text) => `<span class="pill ${kind}">${esc(text)}</span>`;
 const meter = (ratio, kind = '') => `<div class="meter ${kind}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(clamp(ratio, 0, 1) * 100)}"><span style="width:${(clamp(ratio, 0, 1) * 100).toFixed(1)}%"></span></div>`;
-const lampHTML = (status, size = '') => `<span class="semaforo ${size}" role="img" aria-label="Semáforo en ${LIGHT[status]}"><span class="lamp rojo${status === 'crit' ? ' on' : ''}"></span><span class="lamp amarillo${status === 'warn' ? ' on' : ''}"></span><span class="lamp verde${status === 'good' ? ' on' : ''}"></span></span>`;
-const luz = s => `<span class="luz ${s}" aria-hidden="true"></span><span class="sr">${LIGHT[s]}</span>`;
-function semStrip(ids) {
-  const h = health();
-  const its = ids.map(id => h.items.find(i => i.id === id)).filter(Boolean);
-  if (!its.length || !hasData(state)) return '';
-  return `<div class="sem-strip">${its.map(i => `<a class="sem-chip" href="#semaforo" data-tip="${esc(`${i.name}: ${LIGHT[i.status]}\n${i.tip}`)}">${luz(i.status)}<span>${esc(i.name)}</span><b>${esc(i.value)}</b></a>`).join('')}</div>`;
-}
 function deltaText(cur, prev, upIsGood) {
   if (!prev) return 'sin datos del mes anterior';
   const d = (cur - prev) / prev;
@@ -1994,21 +1646,14 @@ function txRow(t) {
 /* =========================================================
    Vistas
    ========================================================= */
-const VIEWS = { inicio: viewInicio, semaforo: viewSemaforo, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
+const VIEWS = { inicio: viewInicio, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
   const fn = VIEWS[ui.view] || viewInicio;
   $('#view').innerHTML = fn();
   $$('.nav a').forEach(a => { if (a.dataset.nav === ui.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#month-label').textContent = monthLabel(ui.month);
-  $('#month-switch').hidden = !['inicio', 'semaforo', 'movimientos', 'presupuesto'].includes(ui.view);
-  const badge = $('#sem-badge');
-  if (hasData(state)) {
-    const h = health();
-    badge.innerHTML = lampHTML(h.status, 'sm');
-    badge.setAttribute('aria-label', `Semáforo financiero en ${LIGHT[h.status]}. Ver detalle`);
-    badge.hidden = false;
-  } else badge.hidden = true;
+  $('#month-switch').hidden = !['inicio', 'movimientos', 'presupuesto'].includes(ui.view);
   $('#demo-banner').hidden = !state.demo;
   drawCharts();
 }
@@ -2050,7 +1695,6 @@ function viewInicio() {
     ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : `Tasa de ahorro: <strong>${pct(ms.rate)}</strong>`)}
     ${tile('Patrimonio neto', esc(money0(k.netWorth)), `Tienes ${esc(money0(k.assets))} · debes ${esc(money0(k.debt))}`, 'hero')}
   </div>
-  ${semHero(false)}
   <div class="grid-2">
     <section class="panel">
       <div class="panel-head"><div><h2>Ingresos y gastos</h2><p>Últimos seis meses</p></div>
@@ -2104,56 +1748,6 @@ function investmentsSummary() {
   </section>`;
 }
 
-function semHero(full) {
-  const h = health();
-  const look = [...h.reds, ...h.yellows].slice(0, full ? 6 : 3);
-  const period = h.w ? h.w.label : monthLabel(ui.month);
-  return `<section class="panel sem-hero">
-    ${lampHTML(h.status, 'lg')}
-    <div class="sem-hero-body">
-      <div class="label">Semáforo financiero · ${esc(period)}</div>
-      <h2>${esc(h.headline)}</h2>
-      <div class="sem-count">
-        ${h.score !== null ? `<span class="sem-score">${h.score}<small> / 100</small></span>` : ''}
-        <span>${luz('good')} ${h.greens.length} en verde</span>
-        <span>${luz('warn')} ${h.yellows.length} en amarillo</span>
-        <span>${luz('crit')} ${h.reds.length} en rojo</span>
-      </div>
-      ${look.length ? `<div class="label">Mira aquí</div><div class="look">${look.map(i => `
-        <a class="look-item" href="${i.link}">${luz(i.status)}<span><strong>${esc(i.name)} · ${esc(i.value)}</strong><span class="small">${esc(i.tip)}</span></span></a>`).join('')}</div>` : ''}
-      ${full ? `<p class="small muted">Los indicadores de riesgo miden tu situación de hoy. Los de progreso miden ${esc(period)}${h.w?.rolling ? ' para no castigar un mes a medias' : ''}.</p>` : `<div class="btn-row"><a class="btn btn-sm" href="#semaforo">Ver semáforo completo</a></div>`}
-    </div>
-  </section>`;
-}
-
-function viewSemaforo() {
-  if (!hasData(state)) return onboarding();
-  const h = health();
-  const cur = mKey(today());
-  const row = i => `
-    <a class="sem-row" href="${i.link}">
-      ${lampHTML(i.status, 'sm')}
-      <span><span class="sem-row-title">${esc(i.name)}</span><br><span class="small muted">${LIGHT_MSG[i.status]}</span></span>
-      <span class="sem-row-value">${esc(i.value)}</span>
-      <span class="sem-row-body">
-        <span>${esc(i.detail)}</span>
-        <span class="tip">→ ${esc(i.tip)}</span>
-        ${i.history ? `<span class="sem-hist">${i.history.map(([m, s]) => `<span data-tip="${esc(`${m === cur ? 'Últimos 30 días' : monthLabel(m)}: ${LIGHT[s]}`)}">${luz(s)}${esc(m === cur ? 'hoy' : monthShort(m))}</span>`).join('')}</span>` : ''}
-        <span class="rule">${esc(i.rule)}</span>
-      </span>
-    </a>`;
-  const group = g => h.items.filter(i => i.group === g);
-  return `
-  <div class="page-head"><div><h1>Semáforo</h1><p>Verde: vas bien. Amarillo: ponle atención. Rojo: aquí vas mal. Toca un indicador para ir a esa sección.</p></div></div>
-  ${semHero(true)}
-  <div class="grid-2">
-    <section class="panel"><div class="panel-head"><div><h2>Riesgos</h2><p>Lo que puede meterte en problemas, según tu situación de hoy</p></div></div>
-      <div class="sem-list">${group('riesgo').map(row).join('') || '<p class="muted">Agrega cuentas, tarjetas o préstamos.</p>'}</div></section>
-    <section class="panel"><div class="panel-head"><div><h2>Progreso</h2><p>Cómo vas en ${esc(h.w ? h.w.label : monthLabel(ui.month))} y en los últimos seis meses</p></div></div>
-      <div class="sem-list">${group('progreso').map(row).join('')}</div></section>
-  </div>`;
-}
-
 function upcomingPayments() {
   const t = today();
   const out = [];
@@ -2188,7 +1782,6 @@ function viewMovimientos() {
   return `
   <div class="page-head"><div><h1>Movimientos</h1><p>Todo lo que entró y salió en ${esc(monthLabel(ui.month))}.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="tx-new">Registrar movimiento</button></div></div>
-  ${semStrip(['savings', 'budget', 'nw'])}
   <div class="tiles">
     ${tile('Ingresos', `<span class="pos">${esc(money0(ms.income))}</span>`)}
     ${tile('Gastos', esc(money0(ms.expense)))}
@@ -2253,7 +1846,6 @@ function viewPresupuesto() {
   return `
   <div class="page-head"><div><h1>Presupuesto</h1><p>Límites por categoría para ${esc(monthLabel(ui.month))}${isCur ? ` · llevas ${pct(monthProgress)} del mes` : ''}.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="budget-edit">Editar límites</button></div></div>
-  ${semStrip(['budget', 'savings'])}
   <div class="tiles">
     ${tile('Presupuestado', esc(money0(totalBudget)))}
     ${tile('Gastado', esc(money0(spentInBudget)), 'en categorías con límite')}
@@ -2304,7 +1896,6 @@ function viewAhorro() {
   return `
   <div class="page-head"><div><h1>Ahorro</h1><p>Tus metas, cuánto te falta y cuánto apartar cada mes.</p></div>
     <div class="btn-row"><button class="btn btn-primary" data-action="goal-new">Nueva meta</button></div></div>
-  ${semStrip(['emergency', 'goals', 'savings'])}
   <div class="tiles">
     ${tile('Ahorrado en metas', esc(money0(totalGoals)), '', 'hero')}
     ${tile('Aportado este mes', esc(money0(cur.saved)))}
@@ -2383,7 +1974,6 @@ function viewInversiones() {
   const gainCls = pf.gain >= 0 ? 'pos' : 'neg';
 
   return `${head}
-  ${semStrip(['diversif', 'invret'])}
   <div class="tiles">
     ${tile('Valor del portafolio', esc(money0(pf.value)), `${state.investments.length} ${state.investments.length === 1 ? 'inversión' : 'inversiones'}`, 'hero')}
     ${tile('Aportado', esc(money0(pf.contributed)), 'capital neto que has puesto')}
@@ -2443,7 +2033,7 @@ function projectionPanel(pf) {
       <div class="field half"><label for="proj-monthly">Aporte mensual</label><div class="money-input"><span>${esc(currencySymbol())}</span><input id="proj-monthly" type="text" inputmode="decimal" value="${d.monthly}"></div></div>
       <div class="field half"><label for="proj-rate">Rendimiento anual esperado (%)</label><input id="proj-rate" type="text" inputmode="decimal" value="${d.rate}"><small>${pf.expected ? `El promedio esperado de tu portafolio es ${round2(pf.expected)}%.` : 'Usa una estimación conservadora.'}</small></div>
       <div class="field half"><label for="proj-years">Años</label><input id="proj-years" type="text" inputmode="numeric" value="${d.years}"></div>
-      <div class="field half"><label for="proj-infl">Inflación anual estimada (%)</label><input id="proj-infl" type="text" inputmode="decimal" value="${d.infl}"><small>También se usa en el semáforo.</small></div>
+      <div class="field half"><label for="proj-infl">Inflación anual estimada (%)</label><input id="proj-infl" type="text" inputmode="decimal" value="${d.infl}"><small>Para calcular tu rendimiento real.</small></div>
     </div>
     <div id="proj-result"></div>
     <div class="panel-head"><div class="legend"><span><i class="s1"></i>Con rendimientos</span><span><i class="s2"></i>Solo lo que aportas</span></div></div>
@@ -2491,7 +2081,6 @@ function viewDeudas() {
   return `
   <div class="page-head"><div><h1>Deudas</h1><p>Tarjetas de crédito, préstamos y tu plan para liquidarlos.</p></div>
     <div class="btn-row"><button class="btn" data-action="card-new">Agregar tarjeta</button><button class="btn" data-action="loan-new">Agregar préstamo</button></div></div>
-  ${semStrip(['util', 'dti', 'interest', 'dues', 'debt'])}
   <div class="tiles">
     ${tile('Deuda total', esc(money0(k.debt)), `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}`, 'hero')}
     ${tile('Pagos mínimos al mes', esc(money0(minTotal)))}

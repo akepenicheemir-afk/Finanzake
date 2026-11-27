@@ -8,7 +8,6 @@ No tiene dependencias ni pasos de compilación: son archivos HTML, CSS y JavaScr
 
 | Sección | Para qué sirve |
 |---|---|
-| **Semáforo** | Trece indicadores en verde, amarillo o rojo, con un puntaje de 0 a 100 y una lista de "Mira aquí" con lo que va mal primero. **Riesgos** (tu situación de hoy): uso de tarjetas, carga de deudas, costo de intereses, fondo de emergencia, pagos próximos, dinero disponible y diversificación de inversiones. **Progreso** (el mes elegido, o los últimos 30 días si es el mes en curso, con historial de 6 meses): tasa de ahorro, presupuesto, metas, patrimonio neto, reducción de deuda y rendimiento de inversiones contra la inflación. Cada indicador dice qué hacer y con qué umbrales se califica. También aparece en la barra superior y como franja en cada sección. |
 | **Inicio** | Ingresos, gastos, balance y tasa de ahorro del mes; patrimonio neto (lo que tienes menos lo que debes); alertas; gráfica de ingresos vs. gastos de 6 meses; gastos por categoría; próximos pagos; saldos de tus cuentas; evolución del patrimonio. |
 | **Movimientos** | Registra gastos, ingresos, transferencias, pagos de tarjeta, pagos de préstamo, aportes y retiros de ahorro. Filtra por tipo y busca por texto. |
 | **Presupuesto** | Límite mensual por categoría con avance y estado (en orden, ritmo alto, casi al límite, excedido). Comparación con la regla 50/30/20. |
