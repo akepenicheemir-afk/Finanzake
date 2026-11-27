@@ -2090,6 +2090,8 @@ function start() {
   state = local && !(local.demo && !local.updatedAt) ? normalize(local) : emptyState();
   route();
   initCloud();
+  // pide al navegador no borrar los datos de la app cuando le falte espacio
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => { }); } catch { }
   if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => { });
   }
