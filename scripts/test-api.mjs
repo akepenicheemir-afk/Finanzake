@@ -108,6 +108,28 @@ try {
     assert.equal((await call('/api/state')).json.state.transactions.length, 1);
     assert.equal((await call('/api/history')).json.versions[0].transactions, 3);
   });
+  await step('avisos: llave pública y suscripción', async () => {
+    const g = await call('/api/push');
+    assert.equal(g.status, 200);
+    assert.match(g.json.publicKey, /^[A-Za-z0-9_-]{80,}$/);
+    assert.equal((await call('/api/push', { method: 'POST', body: { action: 'subscribe', subscription: { endpoint: 'http://inseguro' } } })).status, 400);
+    const sub = { endpoint: 'https://localhost:1/push/prueba', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } };
+    assert.equal((await call('/api/push', { method: 'POST', body: { action: 'subscribe', subscription: sub } })).status, 200);
+    assert.equal((await call('/api/push')).json.devices, 1);
+    // la misma llave se conserva entre llamadas
+    assert.equal((await call('/api/push')).json.publicKey, g.json.publicKey);
+  });
+  await step('aviso diario sin repetir el mismo día', async () => {
+    const { todayIn } = await import('../api/_lib/push.js');
+    const hoy = todayIn('America/Mexico_City');
+    const st = { ...sample(1), settings: { currency: 'MXN', timezone: 'America/Mexico_City' }, recurring: [{ id: 'r1', kind: 'gasto', name: 'Internet', amount: 599, freq: 'mensual', anchor: hoy }] };
+    assert.equal((await call('/api/state', { method: 'PUT', body: { state: st, force: true } })).status, 200);
+    const first = await call('/api/cron');
+    assert.equal(first.status, 200);
+    assert.equal(first.json.pending, 1);
+    const second = await call('/api/cron');
+    assert.equal(second.json.pending, 0);
+  });
   await step('cerrar sesión', async () => {
     const r = await call('/api/logout', { method: 'POST' });
     assert.match(r.setCookie, /Max-Age=0/);

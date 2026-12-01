@@ -48,6 +48,16 @@ export function ensureSchema() {
         ip text PRIMARY KEY,
         fails integer NOT NULL,
         first_at bigint NOT NULL)`);
+      await query(`CREATE TABLE IF NOT EXISTS fz_config (
+        key text PRIMARY KEY,
+        value jsonb NOT NULL)`);
+      await query(`CREATE TABLE IF NOT EXISTS fz_push_subs (
+        endpoint text PRIMARY KEY,
+        sub jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now())`);
+      await query(`CREATE TABLE IF NOT EXISTS fz_notify_log (
+        key text PRIMARY KEY,
+        sent_at timestamptz NOT NULL DEFAULT now())`);
     })().catch(err => { schemaReady = null; throw err; });
   }
   return schemaReady;

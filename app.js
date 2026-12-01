@@ -84,7 +84,7 @@ function emptyState() {
     updatedAt: 0,
     settings: { currency: 'MXN', modules: { presupuesto: false, ahorro: false, inversiones: false }, debtBudget: 0, debtMethod: 'avalancha', inflation: 4, projMonthly: null, projRate: null, projYears: 10 },
     categories: { gasto: [...DEFAULT_CATS.gasto], ingreso: [...DEFAULT_CATS.ingreso] },
-    accounts: [], cards: [], loans: [], goals: [], investments: [],
+    accounts: [], cards: [], loans: [], goals: [], investments: [], recurring: [],
     budgets: {},
     transactions: [],
   };
@@ -100,7 +100,12 @@ function normalize(raw) {
     s.categories.gasto = Array.isArray(raw.categories.gasto) ? raw.categories.gasto.map(String) : s.categories.gasto;
     s.categories.ingreso = Array.isArray(raw.categories.ingreso) ? raw.categories.ingreso.map(String) : s.categories.ingreso;
   }
-  for (const k of ['accounts', 'cards', 'loans', 'goals', 'investments', 'transactions']) if (Array.isArray(raw[k])) s[k] = raw[k].filter(x => x && x.id);
+  for (const k of ['accounts', 'cards', 'loans', 'goals', 'investments', 'recurring', 'transactions']) if (Array.isArray(raw[k])) s[k] = raw[k].filter(x => x && x.id);
+  const FZ = globalThis.FZSchedule;
+  s.cards.forEach(c => { c.statements = Array.isArray(c.statements) ? c.statements.filter(x => x && x.cutDate && x.dueDate).map(x => ({ cutDate: String(x.cutDate), dueDate: String(x.dueDate), noInterest: Number(x.noInterest) || 0, minimum: Number(x.minimum) || 0 })) : []; });
+  // préstamos antiguos (solo día de pago) pasan a calendario mensual
+  s.loans.forEach(l => { const sc = FZ.loanSchedule(l); l.freq = FZ.FREQ[l.freq] ? l.freq : sc.freq; l.anchor = l.anchor || sc.anchor; });
+  s.recurring = s.recurring.filter(r => r.anchor).map(r => ({ ...r, kind: r.kind === 'ingreso' ? 'ingreso' : 'gasto', amount: Number(r.amount) || 0, freq: FZ.FREQ[r.freq] ? r.freq : 'mensual' }));
   s.investments.forEach(v => { v.history = Array.isArray(v.history) ? v.history.filter(h => h && h.date).map(h => ({ date: String(h.date), value: Number(h.value) || 0 })) : []; });
   if (raw.budgets && typeof raw.budgets === 'object') s.budgets = raw.budgets;
   s.transactions.forEach(t => { t.amount = Number(t.amount) || 0; t.from = t.from || ''; t.to = t.to || ''; });
@@ -119,7 +124,7 @@ const MODULES = {
 };
 const mod = k => !!(state && state.settings.modules && state.settings.modules[k]);
 
-const hasData = s => s.accounts.length + s.cards.length + s.loans.length + s.goals.length + s.investments.length + s.transactions.length > 0;
+const hasData = s => s.accounts.length + s.cards.length + s.loans.length + s.goals.length + s.investments.length + (s.recurring || []).length + s.transactions.length > 0;
 const INV_KINDS = {
   deuda: 'Renta fija (CETES, bonos, pagarés)',
   etf: 'ETF o fondo indexado',
@@ -152,7 +157,7 @@ function demoState(modules = {}) {
     { id: id.dep, name: 'Tarjeta departamental', bank: 'Tienda Central', limit: 15000, initial: 9800, apr: 58, cutDay: 18, payDay: 8, minPct: 6, since },
   ];
   s.loans = [
-    { id: id.auto, name: 'Crédito automotriz', lender: 'Financiera Sur', original: 240000, initial: 172000, apr: 13.5, payment: 5900, payDay: 10, since },
+    { id: id.auto, name: 'Crédito automotriz', lender: 'Financiera Sur', original: 240000, initial: 172000, apr: 13.5, payment: 5900, payDay: 10, freq: 'mensual', anchor: iso(dateWithDay(start.getFullYear(), start.getMonth(), 10)), since },
   ];
   if (on.ahorro) s.goals = [
     { id: id.emerg, name: 'Fondo de emergencia', target: 60000, initial: 8000, deadline: iso(new Date(t.getFullYear(), t.getMonth() + 12, 1)), kind: 'emergencia', since },
@@ -221,6 +226,35 @@ function demoState(modules = {}) {
     s.investments.push({ id: invId, name: x.name, kind: x.kind, platform: x.platform, initial: x.initial, expected: x.expected || null, since, history });
   });
   s.transactions.sort((a, b) => a.date.localeCompare(b.date));
+
+  // cortes de las tarjetas: deuda al corte y mínimo del estado de cuenta
+  const FZ = globalThis.FZSchedule;
+  const tISO = iso(t);
+  s.cards.forEach(c => {
+    c.statements = [];
+    const r = 'card:' + c.id;
+    let cut = FZ.lastCut(c, tISO);
+    for (let i = 0; i < 3; i++) {
+      if (cut < since) break;
+      const debt = (+c.initial || 0) + sum(s.transactions.filter(x => x.date <= cut && x.from === r).map(x => x.amount)) - sum(s.transactions.filter(x => x.date <= cut && x.to === r).map(x => x.amount));
+      if (debt > 0) c.statements.unshift({ cutDate: cut, noInterest: round2(debt), minimum: round2(Math.max(debt * 0.05, debt * (c.apr / 1200) + debt * 0.01, 150)), dueDate: FZ.dueAfterCut(c, cut) });
+      const d = parseISO(cut);
+      cut = iso(dateWithDay(d.getFullYear(), d.getMonth() - 1, c.cutDay));
+    }
+  });
+
+  // ingresos y gastos fijos, registrados hasta ayer
+  const fix = (kind, name, amount, freq, anchorDay, category, account, variable = false) => {
+    const anchor = iso(dateWithDay(start.getFullYear(), start.getMonth(), anchorDay));
+    const r = { id: uid(), kind, name, amount, freq, anchor, category, account, variable };
+    r.lastDone = FZ.prev(r, tISO) || FZ.addDays(anchor, -1);
+    s.recurring.push(r);
+  };
+  fix('ingreso', 'Quincena', 16250, 'quincenal', 15, 'Salario', A(id.nomina));
+  fix('gasto', 'Renta', 9500, 'mensual', 1, 'Vivienda', A(id.nomina));
+  fix('gasto', 'Luz', 780, 'bimestral', 12, 'Servicios', A(id.nomina), true);
+  fix('gasto', 'Internet', 599, 'mensual', 12, 'Servicios', A(id.nomina));
+  fix('gasto', 'Streaming de video', 249, 'mensual', 9, 'Suscripciones', C(id.oro));
   return s;
 }
 
@@ -235,9 +269,17 @@ function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(state)); }
 function loadUI() { try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}'), { month: mKey(today()) }); } catch { } }
 function saveUI() { try { localStorage.setItem(UI_KEY, JSON.stringify({ debtTab: ui.debtTab })); } catch { } }
 
+/** Datos que el servidor necesita para los avisos sin recalcular saldos. */
+function annotate() {
+  const k = calc();
+  state.cards.forEach(c => { c.currentDebt = round2(Math.max(0, k.card[c.id] ?? 0)); });
+  state.loans.forEach(l => { l.paidOff = (k.loan[l.id]?.bal ?? 0) <= 0.5; });
+  try { state.settings.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || state.settings.timezone; } catch { }
+}
 function commit(msg) {
   state.updatedAt = Date.now();
   invalidate();
+  annotate();
   saveLocal();
   schedulePush();
   render();
@@ -705,6 +747,11 @@ function avgMonthlyExpense(n = 3) {
 }
 
 /* --- fechas de corte y pago --- */
+const SCH = globalThis.FZSchedule;
+const FREQ = SCH.FREQ;
+const freqName = x => FREQ[SCH.freqOf(x)].label.toLowerCase();
+/** Equivalente mensual de un monto que se paga con cierta frecuencia. */
+const monthlyOf = (amount, x) => (+amount || 0) * FREQ[SCH.freqOf(x)].ppy / 12;
 function nextDateForDay(day, from = today()) {
   let d = dateWithDay(from.getFullYear(), from.getMonth(), day);
   if (d < from) d = dateWithDay(from.getFullYear(), from.getMonth() + 1, day);
@@ -721,60 +768,86 @@ function paidSince(refStr, afterISO) {
 /* --- tarjetas --- */
 function cardInfo(c) {
   const k = calc();
+  const t = todayISO();
   const debt = Math.max(0, k.card[c.id] ?? 0);
   const credit = Math.max(0, -(k.card[c.id] ?? 0));
   const limit = +c.limit || 0;
   const util = limit > 0 ? debt / limit : 0;
   const monthlyInterest = debt * (+c.apr || 0) / 1200;
-  const minPay = cardMinPayment(debt, c);
-  const nextCut = nextDateForDay(+c.cutDay || 1);
-  const nextPay = nextDateForDay(+c.payDay || 1);
-  const prevPay = prevDateForDay(+c.payDay || 1);
-  const paidThisPeriod = paidSince(ref('card', c.id), iso(prevPay));
-  return { debt, credit, limit, util, available: Math.max(0, limit - debt), monthlyInterest, minPay, nextCut, nextPay, paidThisPeriod };
+  const st = SCH.statementFor(c, t);
+  const cut = SCH.lastCut(c, t);
+  const needsStatement = !!(+c.cutDay) && (!st || st.cutDate < cut) && debt > 0.5;
+  const nextCut = parseISO(SCH.nextCut(c, t));
+  let nextPay, minPay, noInterest, paid;
+  if (st) {
+    paid = SCH.paidTo(state, ref('card', c.id), st.cutDate);
+    nextPay = parseISO(st.dueDate);
+    minPay = +st.minimum || 0;
+    noInterest = +st.noInterest || 0;
+  } else {
+    paid = paidSince(ref('card', c.id), iso(prevDateForDay(+c.payDay || 1)));
+    nextPay = nextDateForDay(+c.payDay || 1);
+    minPay = cardMinPayment(debt, c);
+    noInterest = debt;
+  }
+  return {
+    debt, credit, limit, util, available: Math.max(0, limit - debt), monthlyInterest,
+    statement: st, estimated: !st, needsStatement, cut, nextCut, nextPay,
+    minPay, noInterest, paidThisPeriod: paid,
+    restMin: Math.max(0, minPay - paid), restAll: Math.max(0, noInterest - paid),
+  };
 }
+/** Pago mínimo estimado cuando no hay estado de cuenta registrado (también para proyectar meses futuros). */
 function cardMinPayment(debt, c) {
   if (debt <= 0) return 0;
   const interest = debt * (+c.apr || 0) / 1200;
-  const floor = Math.max(1, (+c.limit || 0) * 0.01); // pago mínimo fijo aproximado
+  const floor = Math.max(1, (+c.limit || 0) * 0.01);
   return Math.min(debt, Math.max(debt * (+c.minPct || 5) / 100, interest + debt * 0.01, floor));
 }
 const utilStatus = u => u < 0.3 ? ['good', 'Saludable'] : u < 0.7 ? ['warn', 'Moderada'] : ['crit', 'Alta'];
 
 /* --- préstamos --- */
-function pmt(rateMonthly, n, pv) {
+function pmt(ratePerPeriod, n, pv) {
   if (n <= 0) return pv;
-  if (!rateMonthly) return pv / n;
-  return pv * rateMonthly / (1 - Math.pow(1 + rateMonthly, -n));
+  if (!ratePerPeriod) return pv / n;
+  return pv * ratePerPeriod / (1 - Math.pow(1 + ratePerPeriod, -n));
 }
-function projectLoan(bal, apr, payment, extra = 0, maxMonths = 600) {
-  const r = (+apr || 0) / 1200;
+/** Proyección de un préstamo por pagos (ppy = pagos por año). `n` es el número de pagos que faltan. */
+function projectLoan(bal, apr, payment, extra = 0, ppy = 12, maxN = 4000) {
+  const r = (+apr || 0) / 100 / ppy;
   const pay = (+payment || 0) + (+extra || 0);
-  if (bal <= 0) return { months: 0, interest: 0, rows: [] };
-  if (pay <= bal * r + 0.005) return { months: Infinity, interest: Infinity, rows: [] };
-  let b = bal, months = 0, interest = 0;
+  if (bal <= 0) return { n: 0, interest: 0, rows: [] };
+  if (pay <= bal * r + 0.005) return { n: Infinity, interest: Infinity, rows: [] };
+  let b = bal, n = 0, interest = 0;
   const rows = [];
-  while (b > 0.005 && months < maxMonths) {
-    months++;
+  while (b > 0.005 && n < maxN) {
+    n++;
     const i = b * r;
     const p = Math.min(pay, b + i);
     interest += i;
     b = b + i - p;
-    rows.push({ n: months, payment: p, interest: i, principal: p - i, balance: Math.max(0, b) });
+    rows.push({ n, payment: p, interest: i, principal: p - i, balance: Math.max(0, b) });
   }
-  return { months: b > 0.005 ? Infinity : months, interest, rows };
+  return { n: b > 0.005 ? Infinity : n, interest, rows };
 }
 function loanInfo(l) {
   const k = calc();
   const run = k.loan[l.id] || { bal: +l.initial || 0, interestPaid: 0, principalPaid: 0, pays: [] };
   const bal = run.bal;
   const original = Math.max(+l.original || 0, +l.initial || 0, bal);
-  const proj = projectLoan(bal, l.apr, l.payment);
-  const nextPay = nextDateForDay(+l.payDay || 1);
-  const prevPay = prevDateForDay(+l.payDay || 1);
-  const paidThisPeriod = paidSince(ref('loan', l.id), iso(prevPay));
-  const payoff = Number.isFinite(proj.months) ? dateWithDay(nextPay.getFullYear(), nextPay.getMonth() + proj.months - 1, +l.payDay || 1) : null;
-  return { bal, original, progress: original > 0 ? 1 - bal / original : 0, proj, nextPay, paidThisPeriod, payoff, run };
+  const sched = SCH.loanSchedule(l);
+  const ppy = FREQ[sched.freq].ppy;
+  const proj = projectLoan(bal, l.apr, l.payment, 0, ppy);
+  const t = todayISO();
+  const nextISO = SCH.next(sched, t) || t;
+  const prevISO = SCH.prev(sched, nextISO) || SCH.addDays(nextISO, -31);
+  const paidThisPeriod = SCH.paidTo(state, ref('loan', l.id), prevISO);
+  const lastISO = Number.isFinite(proj.n) && proj.n > 0 ? SCH.upcoming(sched, t, proj.n).pop() : null;
+  return {
+    bal, original, progress: original > 0 ? 1 - bal / original : 0, proj, run,
+    sched, freq: sched.freq, ppy, perMonth: (+l.payment || 0) * ppy / 12,
+    nextPay: parseISO(nextISO), paidThisPeriod, payoff: lastISO ? parseISO(lastISO) : null,
+  };
 }
 
 /* --- metas --- */
@@ -810,7 +883,8 @@ function debtList() {
   });
   state.loans.forEach(l => {
     const bal = k.loan[l.id]?.bal ?? 0;
-    if (bal > 0.5) list.push({ id: l.id, kind: 'loan', name: l.name, bal, apr: +l.apr || 0, minPay: b => Math.min(b * (1 + (+l.apr || 0) / 1200), +l.payment || 0) });
+    const monthly = monthlyOf(l.payment, SCH.loanSchedule(l));
+    if (bal > 0.5) list.push({ id: l.id, kind: 'loan', name: l.name, bal, apr: +l.apr || 0, minPay: b => Math.min(b * (1 + (+l.apr || 0) / 1200), monthly) });
   });
   return list;
 }
@@ -1008,7 +1082,7 @@ function txRow(t) {
 /* =========================================================
    Vistas
    ========================================================= */
-const VIEWS = { inicio: viewInicio, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
+const VIEWS = { inicio: viewInicio, fijos: viewFijos, movimientos: viewMovimientos, presupuesto: viewPresupuesto, ahorro: viewAhorro, inversiones: viewInversiones, deudas: viewDeudas, ajustes: viewAjustes };
 
 function render() {
   document.body.classList.toggle('locked', !!authScreen);
@@ -1066,6 +1140,7 @@ function viewInicio() {
     ${tile('Balance del mes', esc(money0(ms.net)), ms.rate === null ? 'sin ingresos registrados' : ms.rate >= 0 ? `Te queda <strong>${pct(ms.rate)}</strong> de lo que ganaste` : `Gastaste <strong>${pct(-ms.rate)}</strong> más de lo que ganaste`, 'hero')}
     ${tile('Deuda total', esc(money0(k.debt)), k.debt > 0 ? `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}` : 'sin deudas registradas')}
   </div>
+  ${attendPanel()}
   ${setupPanel()}
   <div class="grid-2">
     <section class="panel">
@@ -1113,6 +1188,7 @@ function setupPanel() {
     [state.accounts.length > 0, 'Agrega tu cuenta de banco o tu efectivo', 'acc-new', 'Agregar cuenta'],
     [state.cards.length > 0, 'Agrega tus tarjetas de crédito, si tienes', 'card-new', 'Agregar tarjeta'],
     [state.loans.length > 0, 'Agrega tus préstamos, si tienes', 'loan-new', 'Agregar préstamo'],
+    [state.recurring.length > 0, 'Agrega tu nómina y tus gastos fijos (luz, internet, renta)', 'fix-new', 'Agregar fijo'],
     [state.transactions.some(t => t.type === 'gasto' || t.type === 'ingreso'), 'Registra tu primer gasto o ingreso', 'tx-new', 'Registrar'],
   ];
   const done = steps.filter(x => x[0]).length;
@@ -1165,19 +1241,108 @@ function investmentsSummary() {
 }
 
 function upcomingPayments() {
-  const t = today();
+  const t = today(), tISO = todayISO();
   const out = [];
   state.cards.forEach(c => {
     const ci = cardInfo(c);
-    if (ci.debt <= 0.5 && ci.paidThisPeriod <= 0) return;
-    out.push({ name: c.name, kindLabel: `Tarjeta · mínimo ${money0(ci.minPay)}`, date: ci.nextPay, days: daysBetween(t, ci.nextPay), amount: ci.debt, paid: ci.paidThisPeriod >= ci.minPay && ci.paidThisPeriod > 0 });
+    if (ci.noInterest <= 0.5 && ci.paidThisPeriod <= 0) return;
+    out.push({ name: c.name, kindLabel: `Tarjeta · mínimo ${money0(ci.minPay)}${ci.estimated ? ' (estimado)' : ''}`, date: ci.nextPay, days: daysBetween(t, ci.nextPay), amount: ci.restAll > 0.5 ? ci.restAll : ci.noInterest, paid: ci.restAll <= 0.5 || ci.restMin <= 0.5 && ci.paidThisPeriod > 0 });
   });
   state.loans.forEach(l => {
     const li = loanInfo(l);
     if (li.bal <= 0.5) return;
-    out.push({ name: l.name, kindLabel: 'Préstamo · mensualidad', date: li.nextPay, days: daysBetween(t, li.nextPay), amount: +l.payment || 0, paid: li.paidThisPeriod >= (+l.payment || 0) * 0.99 });
+    out.push({ name: l.name, kindLabel: `Préstamo · pago ${freqName(li.sched)}`, date: li.nextPay, days: daysBetween(t, li.nextPay), amount: +l.payment || 0, paid: li.paidThisPeriod >= (+l.payment || 0) * 0.99 });
+  });
+  state.recurring.filter(r => r.kind !== 'ingreso' && !r.paused).forEach(r => {
+    const d = SCH.next(r, r.lastDone && r.lastDone >= tISO ? SCH.addDays(r.lastDone, 1) : r.lastDone ? SCH.addDays(r.lastDone, 1) : r.anchor);
+    if (!d) return;
+    out.push({ name: r.name, kindLabel: `Gasto fijo · ${freqName(r)}`, date: parseISO(d), days: daysBetween(t, parseISO(d)), amount: +r.amount || 0, paid: false, approx: r.variable });
   });
   return out.filter(u => u.days <= 31).sort((a, b) => a.date - b.date);
+}
+
+const whenDue = days => (days === 0 ? 'hoy' : days === 1 ? 'mañana' : days > 1 ? `en ${days} días` : `hace ${-days} ${days === -1 ? 'día' : 'días'}`);
+/** Lo que hay que atender hoy: cortes por registrar, pagos que vencen, fijos que tocan. */
+function attendPanel() {
+  if (state.demo && !hasData(state)) return '';
+  const items = SCH.pending(state, todayISO(), { soonDays: 3 });
+  if (!items.length) return '';
+  const urgency = p => (p.days < 0 ? pill('crit', p.kind === 'corte' ? 'Pendiente' : 'Atrasado') : p.days === 0 ? pill('warn', 'Hoy') : pill('plain', whenDue(p.days)));
+  const row = p => {
+    let title, sub, actions;
+    if (p.kind === 'corte') {
+      title = `Cortó tu tarjeta ${p.name}`; sub = `El ${shortDate(p.date)}. ¿Cuánto hay que pagar este mes?`;
+      actions = `<button class="btn btn-primary btn-sm" data-action="card-statement" data-id="${esc(p.id)}">Registrar corte</button>`;
+      p.days = 0;
+    } else if (p.kind === 'tarjeta') {
+      title = `Paga tu tarjeta ${p.name}`; sub = `Vence ${whenDue(p.days)} · mínimo ${money(p.restMin)} · sin intereses ${money(p.restAll)}`;
+      actions = `<button class="btn btn-primary btn-sm" data-action="card-pay" data-id="${esc(p.id)}">Registrar pago</button>`;
+    } else if (p.kind === 'prestamo') {
+      title = `Pago de ${p.name}`; sub = `Toca ${whenDue(p.days)} · ${money(p.amount)}`;
+      actions = `<button class="btn btn-primary btn-sm" data-action="loan-pay" data-id="${esc(p.id)}">Registrar pago</button>`;
+    } else {
+      const inc = p.kind === 'ingreso_fijo';
+      title = inc ? `¿Ya recibiste ${p.name}?` : `Toca pagar ${p.name}`;
+      sub = `${p.days < 0 ? `Era ${whenDue(p.days)}` : `Toca ${whenDue(p.days)}`} · ${p.variable ? 'aprox. ' : ''}${money(p.amount)}${p.count > 1 ? ` · ${p.count} pendientes` : ''}`;
+      actions = `<button class="btn btn-primary btn-sm" data-action="fix-register" data-id="${esc(p.id)}" data-date="${p.date}">${inc ? 'Sí, registrar' : 'Registrar'}</button><button class="btn btn-ghost btn-sm" data-action="fix-skip" data-id="${esc(p.id)}" data-date="${p.date}">Omitir</button>`;
+    }
+    return `<div class="attend-row"><div class="attend-main"><div class="attend-title"><strong>${esc(title)}</strong>${urgency(p)}</div><span class="small muted">${esc(sub)}</span></div><div class="btn-row">${actions}</div></div>`;
+  };
+  return `<section class="panel attend">
+    <div class="panel-head"><div><h2>Por atender</h2><p>Pagos, cortes e ingresos de estos días</p></div></div>
+    <div class="list">${items.slice(0, 8).map(row).join('')}</div>
+    ${items.length > 8 ? `<p class="small muted">Y ${items.length - 8} más.</p>` : ''}
+  </section>`;
+}
+
+/* ---------- Fijos ---------- */
+function viewFijos() {
+  const t = todayISO();
+  const active = state.recurring.filter(r => !r.paused);
+  const inc = state.recurring.filter(r => r.kind === 'ingreso'), exp = state.recurring.filter(r => r.kind !== 'ingreso');
+  const incM = sum(active.filter(r => r.kind === 'ingreso').map(r => monthlyOf(r.amount, r)));
+  const expM = sum(active.filter(r => r.kind !== 'ingreso').map(r => monthlyOf(r.amount, r)));
+  const debtM = sum(state.cards.map(c => cardInfo(c).minPay)) + sum(state.loans.map(l => { const li = loanInfo(l); return li.bal > 0.5 ? li.perMonth : 0; }));
+  const free = incM - expM - debtM;
+  const pend = SCH.pending(state, t, { soonDays: 3 });
+  const row = r => {
+    const p = pend.find(x => x.id === r.id);
+    const nextD = SCH.next(r, r.lastDone ? SCH.addDays(r.lastDone, 1) : r.anchor);
+    const inc = r.kind === 'ingreso';
+    const status = p ? (p.days < 0 ? pill('crit', `Pendiente desde ${shortDate(p.date)}`) : p.days === 0 ? pill('warn', 'Toca hoy') : pill('plain', whenDue(p.days))) : nextD ? pill('good', `Próximo: ${shortDate(nextD)}`) : '';
+    return `<div class="fix-row">
+      <button class="fix-main" data-action="fix-edit" data-id="${esc(r.id)}">
+        <span class="row-icon ${inc ? 't-ingreso' : 't-gasto'}" aria-hidden="true">${inc ? '+' : '−'}</span>
+        <span class="row-main"><span class="row-title" style="display:block">${esc(r.name)}</span>
+        <span class="row-sub" style="display:block">${esc(FREQ[SCH.freqOf(r)].label)} · ${esc(r.category || '')} · ${esc(entityName(r.account))}</span></span>
+        <span class="row-amount ${inc ? 'pos' : ''}">${r.variable ? '<span class="small muted">aprox. </span>' : ''}${esc(money(r.amount))}</span>
+      </button>
+      <div class="fix-foot">${status}${p ? `<span class="btn-row"><button class="btn btn-primary btn-sm" data-action="fix-register" data-id="${esc(r.id)}" data-date="${p.date}">${inc ? 'Ya llegó' : 'Registrar pago'}</button><button class="btn btn-ghost btn-sm" data-action="fix-skip" data-id="${esc(r.id)}" data-date="${p.date}">Omitir</button></span>` : ''}</div>
+    </div>`;
+  };
+  const presets = kind => `<div class="chips">${FIX_PRESETS[kind].map(([n, f, c, v]) => `<button class="chip-btn" data-action="fix-new" data-kind="${kind}" data-name="${esc(n)}" data-freq="${f}" data-cat="${esc(c)}" data-var="${v ? 1 : ''}">+ ${esc(n)}</button>`).join('')}</div>`;
+  return `
+  <div class="page-head"><div><h1>Fijos</h1><p>Tu nómina y los pagos que se repiten: luz, internet, renta. Te avisamos cuándo toca cada uno.</p></div>
+    <div class="btn-row"><button class="btn" data-action="fix-new" data-kind="ingreso">Agregar ingreso fijo</button><button class="btn btn-primary" data-action="fix-new" data-kind="gasto">Agregar gasto fijo</button></div></div>
+  <div class="tiles">
+    ${tile('Ingresos fijos al mes', `<span class="pos">${esc(money0(incM))}</span>`, `${inc.length} ${inc.length === 1 ? 'ingreso' : 'ingresos'}`)}
+    ${tile('Gastos fijos al mes', esc(money0(expM)), `${exp.length} ${exp.length === 1 ? 'gasto' : 'gastos'}`)}
+    ${tile('Pagos de deudas al mes', esc(money0(debtM)), 'mínimos y préstamos')}
+    ${tile('Te queda libre al mes', `<span class="${free < 0 ? 'neg' : ''}">${esc(money0(free))}</span>`, free < 0 ? 'tus compromisos superan tus ingresos fijos' : 'para tus gastos variables y ahorro', 'hero')}
+  </div>
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-head"><div><h2>Ingresos fijos</h2><p>Nómina y otros ingresos que se repiten</p></div></div>
+      ${inc.length ? `<div class="list">${inc.map(row).join('')}</div>` : `<div class="empty">Agrega tu nómina para que te recordemos registrarla cuando llegue.${presets('ingreso')}</div>`}
+      ${inc.length ? presets('ingreso') : ''}
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2>Gastos fijos</h2><p>Servicios, renta y suscripciones</p></div></div>
+      ${exp.length ? `<div class="list">${exp.map(row).join('')}</div>` : `<div class="empty">Agrega lo que pagas cada mes o cada bimestre.${presets('gasto')}</div>`}
+      ${exp.length ? presets('gasto') : ''}
+    </section>
+  </div>
+  <p class="small muted">Los montos de cada mes se calculan según la frecuencia: una quincena cuenta dos veces al mes y un pago bimestral la mitad.</p>`;
 }
 
 function onboarding() {
@@ -1489,7 +1654,7 @@ function viewDeudas() {
   const k = calc();
   const cardsInfo = state.cards.map(c => [c, cardInfo(c)]);
   const loansInfo = state.loans.map(l => [l, loanInfo(l)]);
-  const minTotal = sum(cardsInfo.map(([, ci]) => ci.minPay)) + sum(loansInfo.map(([l, li]) => li.bal > 0 ? +l.payment || 0 : 0));
+  const minTotal = sum(cardsInfo.map(([, ci]) => ci.minPay)) + sum(loansInfo.map(([, li]) => (li.bal > 0.5 ? li.perMonth : 0)));
   const intMonth = sum(cardsInfo.map(([, ci]) => ci.monthlyInterest)) + sum(loansInfo.map(([l, li]) => li.bal * (+l.apr || 0) / 1200));
   const totalLimit = sum(cardsInfo.map(([, ci]) => ci.limit));
   const util = totalLimit > 0 ? k.cardDebt / totalLimit : 0;
@@ -1500,7 +1665,7 @@ function viewDeudas() {
     <div class="btn-row"><button class="btn" data-action="card-new">Agregar tarjeta</button><button class="btn" data-action="loan-new">Agregar préstamo</button></div></div>
   <div class="tiles">
     ${tile('Deuda total', esc(money0(k.debt)), `Tarjetas ${esc(money0(k.cardDebt))} · préstamos ${esc(money0(k.loanDebt))}`, 'hero')}
-    ${tile('Pagos mínimos al mes', esc(money0(minTotal)))}
+    ${tile('Pagos mínimos al mes', esc(money0(minTotal)), 'mínimos de tarjetas y pagos de préstamos')}
     ${tile('Intereses estimados', esc(money0(intMonth)), 'este mes, si no abonas más')}
     ${tile('Utilización de tarjetas', pct(util), totalLimit ? `${esc(money0(k.cardDebt))} de ${esc(money0(totalLimit))}` : 'sin tarjetas')}
   </div>
@@ -1510,28 +1675,48 @@ function viewDeudas() {
   ${tab === 'tarjetas' ? cardsSection(cardsInfo) : tab === 'prestamos' ? loansSection(loansInfo) : planSection()}`;
 }
 
+const shortDate = d => (typeof d === 'string' ? parseISO(d) : d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+function cardPayPill(ci) {
+  const days = daysBetween(today(), ci.nextPay);
+  if (ci.debt <= 0.5 && ci.restAll <= 0.5) return pill('good', 'Sin deuda');
+  if (ci.restAll <= 0.5) return pill('good', 'Pagado sin intereses');
+  if (days < 0 && ci.restMin > 0.5) return pill('crit', 'Pago vencido');
+  if (ci.restMin <= 0.5) return pill('warn', 'Mínimo cubierto');
+  if (days <= 3) return pill('crit', `Vence ${dueText(ci.nextPay)}`);
+  return pill('plain', `Vence ${dueText(ci.nextPay)}`);
+}
+
 function cardsSection(cardsInfo) {
   if (!cardsInfo.length) return `<div class="empty">Agrega tus tarjetas de crédito para vigilar su utilización, fechas de corte y pago, y los intereses que generan.<button class="btn btn-primary" data-action="card-new">Agregar tarjeta</button></div>`;
   return `<div class="grid-2">${cardsInfo.map(([c, ci]) => {
     const [uk, ut] = utilStatus(ci.util);
+    const st = ci.statement;
     const daysPay = daysBetween(today(), ci.nextPay);
-    const paidOk = ci.paidThisPeriod >= ci.minPay && ci.paidThisPeriod > 0;
+    const rest = (v, total) => (ci.paidThisPeriod > 0.5 && v > 0.5 && v < total ? ` <span class="small muted">· faltan ${esc(money(v))}</span>` : v <= 0.5 && total > 0.5 ? ' <span class="small pos">✓ cubierto</span>' : '');
     return `<section class="panel">
       <div class="entity-head"><div><h3>${esc(c.name)}</h3><p class="small muted">${esc(c.bank || 'Tarjeta de crédito')} · tasa anual ${esc(String(+c.apr || 0))}%</p></div>${pill(uk, `Utilización ${ut.toLowerCase()}`)}</div>
-      <div><span class="big-num">${esc(money(ci.debt))}</span> <span class="muted">por pagar</span>${ci.credit > 0 ? ` <span class="small pos">saldo a favor ${esc(money(ci.credit))}</span>` : ''}</div>
+      ${ci.needsStatement ? `<div class="notice cut-notice"><span><strong>Tu tarjeta cortó el ${esc(shortDate(ci.cut))}.</strong> ¿Cuánto hay que pagar este mes?</span><button class="btn btn-primary btn-sm" data-action="card-statement" data-id="${esc(c.id)}">Registrar corte</button></div>` : ''}
+      <div><span class="big-num">${esc(money(ci.debt))}</span> <span class="muted">deuda total</span>${ci.credit > 0 ? ` <span class="small pos">saldo a favor ${esc(money(ci.credit))}</span>` : ''}</div>
       ${meter(ci.util, uk)}
       <div class="meter-legend"><span>Usado ${pct(ci.util)}</span><span>Disponible ${esc(money0(ci.available))} de ${esc(money0(ci.limit))}</span></div>
+      <div class="statement">
+        <div class="statement-head"><span class="label">${st ? `Este mes · corte del ${esc(shortDate(st.cutDate))}` : 'Este mes · estimado'}</span>${cardPayPill(ci)}</div>
+        <dl class="kv">
+          <div><dt>Para no generar intereses</dt><dd>${esc(money(ci.noInterest))}${rest(ci.restAll, ci.noInterest)}</dd></div>
+          <div><dt>Pago mínimo</dt><dd>${esc(money(ci.minPay))}${rest(ci.restMin, ci.minPay)}</dd></div>
+          <div><dt>Fecha límite de pago</dt><dd>${esc(shortDate(ci.nextPay))} · ${daysPay === 0 ? 'hoy' : daysPay < 0 ? `hace ${-daysPay} d` : `en ${daysPay} d`}</dd></div>
+          <div><dt>${st ? 'Pagado desde el corte' : 'Pagado este periodo'}</dt><dd>${esc(money(ci.paidThisPeriod))}</dd></div>
+        </dl>
+        ${st ? '' : '<p class="small muted">Montos estimados. Registra tu corte con lo que dice tu estado de cuenta.</p>'}
+      </div>
       <dl class="kv">
-        <div><dt>Próximo corte</dt><dd>${esc(ci.nextCut.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))}</dd></div>
-        <div><dt>Fecha límite de pago</dt><dd>${esc(ci.nextPay.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${daysPay === 0 ? 'hoy' : `${daysPay} d`}</dd></div>
-        <div><dt>Pago mínimo</dt><dd>${esc(money(ci.minPay))}</dd></div>
-        <div><dt>Para no generar intereses</dt><dd>${esc(money(ci.debt))}</dd></div>
+        <div><dt>Próximo corte</dt><dd>${esc(shortDate(ci.nextCut))}</dd></div>
         <div><dt>Interés si solo pagas el mínimo</dt><dd class="neg">${esc(money(ci.monthlyInterest))}/mes</dd></div>
-        <div><dt>Pagado este periodo</dt><dd>${esc(money(ci.paidThisPeriod))} ${paidOk ? '✓' : ''}</dd></div>
       </dl>
       <div class="btn-row">
         <button class="btn btn-primary btn-sm" data-action="card-pay" data-id="${esc(c.id)}">Registrar pago</button>
         <button class="btn btn-sm" data-action="card-charge" data-id="${esc(c.id)}">Registrar compra</button>
+        <button class="btn btn-sm" data-action="card-statement" data-id="${esc(c.id)}">${ci.needsStatement || !st ? 'Registrar corte' : 'Editar corte'}</button>
         <button class="btn btn-ghost btn-sm" data-action="card-edit" data-id="${esc(c.id)}">Editar</button>
       </div>
     </section>`;
@@ -1539,22 +1724,23 @@ function cardsSection(cardsInfo) {
 }
 
 function loansSection(loansInfo) {
-  if (!loansInfo.length) return `<div class="empty">Agrega tus préstamos (auto, hipoteca, personal) para ver cuánto te falta, cuándo terminas y cuánto ahorras abonando a capital.<button class="btn btn-primary" data-action="loan-new">Agregar préstamo</button></div>`;
+  if (!loansInfo.length) return `<div class="empty">Agrega tus préstamos (auto, hipoteca, personal, de tienda) para ver cuánto te falta, cuándo terminas y cuánto ahorras abonando a capital.<button class="btn btn-primary" data-action="loan-new">Agregar préstamo</button></div>`;
   return `<div class="grid-2">${loansInfo.map(([l, li]) => {
     const done = li.bal <= 0.5;
     const paidOk = li.paidThisPeriod >= (+l.payment || 0) * 0.99;
+    const days = daysBetween(today(), li.nextPay);
     return `<section class="panel">
-      <div class="entity-head"><div><h3>${esc(l.name)}</h3><p class="small muted">${esc(l.lender || 'Préstamo')} · tasa anual ${esc(String(+l.apr || 0))}%</p></div>${done ? pill('good', 'Liquidado') : paidOk ? pill('good', 'Al corriente') : pill('plain', `Pago ${dueText(li.nextPay)}`)}</div>
+      <div class="entity-head"><div><h3>${esc(l.name)}</h3><p class="small muted">${esc(l.lender || 'Préstamo')} · tasa anual ${esc(String(+l.apr || 0))}% · pago ${esc(freqName(li.sched))}</p></div>${done ? pill('good', 'Liquidado') : paidOk ? pill('good', 'Al corriente') : pill(days <= 1 ? 'crit' : 'plain', `Pago ${dueText(li.nextPay)}`)}</div>
       <div><span class="big-num">${esc(money(li.bal))}</span> <span class="muted">saldo pendiente</span></div>
       ${meter(li.progress, 'good')}
       <div class="meter-legend"><span>Pagado ${pct(li.progress)}</span><span>Monto original ${esc(money0(li.original))}</span></div>
       <dl class="kv">
-        <div><dt>Mensualidad</dt><dd>${esc(money(+l.payment || 0))}</dd></div>
-        <div><dt>Meses restantes</dt><dd>${done ? '0' : Number.isFinite(li.proj.months) ? li.proj.months : '—'}</dd></div>
+        <div><dt>Pago ${esc(freqName(li.sched))}</dt><dd>${esc(money(+l.payment || 0))}</dd></div>
+        <div><dt>Próximo pago</dt><dd>${done ? '—' : esc(shortDate(li.nextPay))}</dd></div>
+        <div><dt>Pagos restantes</dt><dd>${done ? '0' : Number.isFinite(li.proj.n) ? li.proj.n : '—'}</dd></div>
         <div><dt>Terminas en</dt><dd>${done ? '—' : li.payoff ? esc(monthYear(li.payoff)) : 'El pago no cubre los intereses'}</dd></div>
         <div><dt>Intereses por pagar</dt><dd class="neg">${done ? esc(money(0)) : Number.isFinite(li.proj.interest) ? esc(money0(li.proj.interest)) : '—'}</dd></div>
-        <div><dt>Intereses pagados</dt><dd>${esc(money0(li.run.interestPaid))}</dd></div>
-        <div><dt>Capital abonado</dt><dd>${esc(money0(li.run.principalPaid))}</dd></div>
+        <div><dt>Equivale al mes</dt><dd>${esc(money0(li.perMonth))}</dd></div>
       </dl>
       <div class="btn-row">
         <button class="btn btn-primary btn-sm" data-action="loan-pay" data-id="${esc(l.id)}">Registrar pago</button>
@@ -1622,6 +1808,67 @@ function planResultHTML(debts, budget, method) {
     </div>`;
 }
 
+/* ---------- avisos (notificaciones push) ---------- */
+const b64ToBytes = str => { const pad = '='.repeat((4 - (str.length % 4)) % 4); const bin = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(bin, ch => ch.charCodeAt(0)); };
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushStatus() {
+  if (!pushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  return sub ? 'on' : 'off';
+}
+function notifPanel() {
+  const head = `<div class="panel-head"><div><h2>Avisos en tu teléfono</h2><p>Todos los días a las 8:00 a. m. te avisamos si cortó una tarjeta (para que registres cuánto pagar), si se acerca un pago, si toca un gasto fijo o si debería llegar tu nómina.</p></div></div>`;
+  if (!server) {
+    return `<section class="panel">${head}<p class="small muted">Los avisos en el teléfono funcionan en la versión publicada en Vercel. Aquí puedes ver lo mismo en Inicio → Por atender.</p></section>`;
+  }
+  afterRender.push(async () => {
+    const el = $('#notif-status'); if (!el) return;
+    const st = await pushStatus();
+    const text = { unsupported: 'Este navegador no admite avisos. En Android usa Chrome e instala la app.', denied: 'Bloqueaste los avisos para esta app. Actívalos en los permisos del sitio en Chrome y vuelve aquí.', on: 'Avisos activados en este dispositivo.', off: 'Los avisos están apagados en este dispositivo.' }[st];
+    el.textContent = text;
+    $('#notif-on').hidden = st !== 'off';
+    $('#notif-test').hidden = st !== 'on';
+    $('#notif-off').hidden = st !== 'on';
+  });
+  return `<section class="panel">${head}
+    <p class="small" id="notif-status">Revisando…</p>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="notif-on" data-action="notif-on" hidden>Activar avisos</button>
+      <button class="btn" id="notif-test" data-action="notif-test" hidden>Enviar aviso de prueba</button>
+      <button class="btn btn-ghost" id="notif-off" data-action="notif-off" hidden>Desactivar en este dispositivo</button>
+    </div>
+  </section>`;
+}
+async function enablePush() {
+  if (!pushSupported()) { toast('Este navegador no admite avisos.'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Sin permiso no podemos avisarte. Puedes activarlo después en los permisos del sitio.'); render(); return; }
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    const k = await api('push');
+    if (!k.ok) throw new Error('key');
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.body.publicKey) });
+    const r = await api('push', { method: 'POST', body: JSON.stringify({ action: 'subscribe', subscription: sub.toJSON() }) });
+    if (!r.ok) throw new Error('save');
+    toast('Avisos activados en este dispositivo.');
+  } catch {
+    toast('No se pudieron activar los avisos. Revisa tu conexión e inténtalo de nuevo.');
+  }
+  render();
+}
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await api('push', { method: 'POST', body: JSON.stringify({ action: 'unsubscribe', endpoint: sub.endpoint }) }).catch(() => null); await sub.unsubscribe(); }
+    toast('Avisos desactivados en este dispositivo.');
+  } catch { toast('No se pudieron desactivar los avisos.'); }
+  render();
+}
+
 /* ---------- Ajustes ---------- */
 function viewAjustes() {
   const k = calc();
@@ -1638,6 +1885,7 @@ function viewAjustes() {
       </div>
       <p class="small muted">Cada vez que guardas, la versión anterior se conserva (las últimas 60) por si necesitas regresar a ella. Al cerrar sesión se borra la copia de este dispositivo; tus datos siguen en Neon.</p>
     </section>` : ''}
+    ${notifPanel()}
     <section class="panel">
       <div class="panel-head"><h2>Cuentas</h2><button class="btn btn-sm" data-action="acc-new">Agregar cuenta</button></div>
       ${state.accounts.length ? `<div class="list">${state.accounts.map(a => `<button class="row" data-action="acc-edit" data-id="${esc(a.id)}"><span class="row-main"><span class="row-title" style="display:block">${esc(a.name)}</span><span class="row-sub" style="display:block">${esc(ACC_KINDS[a.kind] || 'Cuenta')}</span></span><span class="row-amount">${esc(money(k.acc[a.id] ?? 0))}</span></button>`).join('')}</div>` : '<p class="muted">Aún no tienes cuentas.</p>'}
@@ -1729,7 +1977,7 @@ function fieldHTML(f, v) {
       control = `<textarea id="${id}" name="${f.name}"${af}>${esc(val)}</textarea>`;
       break;
     default:
-      control = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(val)}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} autocomplete="off"${af}>`;
+      control = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(val)}" ${f.placeholder ? `placeholder="${esc(typeof f.placeholder === 'function' ? f.placeholder(v) : f.placeholder)}"` : ''} autocomplete="off"${af}>`;
   }
   return `<div class="field${f.half ? ' half' : ''}"><label for="${id}">${esc(label)}</label>${control}${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 }
@@ -1794,7 +2042,7 @@ function formDialog({ title, fields, values = {}, submitLabel = 'Guardar', onSub
 }
 
 /* ---------- formulario de movimiento ---------- */
-function txForm(existing, preset = {}) {
+function txForm(existing, preset = {}, onSaved = null) {
   const isEdit = !!existing;
   const base = existing ? { ...existing } : { type: 'gasto', date: todayISO(), amount: '', desc: '', category: '', from: '', to: '', ...preset };
   if (!isEdit && !base.from) {
@@ -1836,6 +2084,7 @@ function txForm(existing, preset = {}) {
       if (isEdit) state.transactions[state.transactions.findIndex(x => x.id === t.id)] = t;
       else state.transactions.push(t);
       state.transactions.sort((a, b) => a.date.localeCompare(b.date));
+      if (onSaved) onSaved(t);
       commit(isEdit ? 'Movimiento actualizado' : 'Movimiento registrado');
     },
     onDelete: isEdit ? () => { state.transactions = state.transactions.filter(x => x.id !== existing.id); commit('Movimiento eliminado'); } : null,
@@ -1870,58 +2119,148 @@ function accountForm(a) {
   });
 }
 
+const FREQ_OPTIONS = Object.entries(FREQ).map(([value, f]) => ({ value, label: f.label }));
+
 function cardForm(c) {
+  const isNew = !c;
   formDialog({
     title: c ? 'Editar tarjeta' : 'Nueva tarjeta de crédito',
-    values: c ? { ...c } : { minPct: 5, cutDay: '', payDay: '' },
+    values: c ? { ...c } : { cutDay: '', payDay: '' },
     fields: [
-      { name: 'name', label: 'Nombre', required: true, placeholder: 'Ej. Tarjeta Oro', half: true, autofocus: !c },
-      { name: 'bank', label: 'Banco o emisor', placeholder: 'Ej. Banco Norte', half: true },
+      { name: 'name', label: 'Nombre', required: true, placeholder: 'Ej. BBVA Azul', half: true, autofocus: isNew },
+      { name: 'bank', label: 'Banco o emisor', placeholder: 'Ej. BBVA', half: true },
       { name: 'limit', label: 'Límite de crédito', type: 'money', required: true, positive: true, half: true },
-      { name: 'initial', label: c ? 'Deuda al registrarla' : 'Deuda actual', type: 'money', half: true, hint: c ? '' : 'El saldo que debes hoy.' },
-      { name: 'apr', label: 'Tasa de interés anual (%)', type: 'number', required: true, min: 0, max: 300, half: true, hint: 'Aparece en tu estado de cuenta como tasa ordinaria anual.' },
-      { name: 'minPct', label: 'Pago mínimo (% del saldo)', type: 'number', min: 0, max: 100, half: true },
+      { name: 'initial', label: c ? 'Deuda al registrarla' : 'Deuda actual', type: 'money', half: true, hint: c ? '' : 'Todo lo que debes hoy en la tarjeta.' },
+      { name: 'apr', label: 'Tasa de interés anual (%)', type: 'number', required: true, min: 0, max: 300, half: true, hint: 'Viene en tu estado de cuenta como tasa ordinaria anual.' },
       { name: 'cutDay', label: 'Día de corte', type: 'number', required: true, integer: true, min: 1, max: 31, half: true },
       { name: 'payDay', label: 'Día límite de pago', type: 'number', required: true, integer: true, min: 1, max: 31, half: true },
+      { name: 'stNoInterest', label: 'Pago para no generar intereses (este mes)', type: 'money', half: true, show: () => isNew, hint: 'Lo que dice tu estado de cuenta. Vacío: usamos tu deuda actual.' },
+      { name: 'stMinimum', label: 'Pago mínimo (este mes)', type: 'money', half: true, show: () => isNew, hint: 'Lo que dice tu estado de cuenta.' },
     ],
     onSubmit: out => {
-      const data = { name: out.name, bank: out.bank, limit: out.limit, initial: out.initial || 0, apr: out.apr || 0, minPct: out.minPct ?? 5, cutDay: out.cutDay, payDay: out.payDay };
-      if (c) Object.assign(c, data); else state.cards.push({ id: uid(), ...data, since: todayISO() });
-      commit(c ? 'Tarjeta actualizada' : 'Tarjeta agregada');
+      const data = { name: out.name, bank: out.bank, limit: out.limit, initial: out.initial || 0, apr: out.apr || 0, cutDay: out.cutDay, payDay: out.payDay };
+      if (c) { Object.assign(c, data); commit('Tarjeta actualizada'); return; }
+      const card = { id: uid(), ...data, since: todayISO(), statements: [] };
+      if (out.stMinimum !== null && out.stMinimum !== undefined) {
+        const noInterest = out.stNoInterest ?? data.initial;
+        if (out.stMinimum > noInterest) return 'El pago mínimo no puede ser mayor que el pago para no generar intereses.';
+        const cut = SCH.lastCut(card, todayISO());
+        card.statements.push({ cutDate: cut, noInterest, minimum: out.stMinimum, dueDate: SCH.dueAfterCut(card, cut) });
+      }
+      state.cards.push(card);
+      commit(card.statements.length ? 'Tarjeta agregada con los pagos de este mes' : 'Tarjeta agregada. Registra su corte cuando tengas tu estado de cuenta.');
     },
     onDelete: c ? () => { removeEntity('card', c.id, 'cards'); commit('Tarjeta eliminada'); } : null,
     deleteConfirm: c ? delConfirmText('card', c.id) : '',
   });
 }
 
+/** Registrar o corregir lo que dice el estado de cuenta de un corte. */
+function statementForm(c) {
+  const ci = cardInfo(c);
+  const editing = !ci.needsStatement && ci.statement;
+  const cut = editing ? ci.statement.cutDate : ci.cut;
+  formDialog({
+    title: `Corte de ${c.name}`,
+    intro: `<p class="muted small">${editing ? 'Corrige los montos de tu estado de cuenta.' : `Tu tarjeta cortó el ${esc(shortDate(cut))}. Escribe lo que dice tu estado de cuenta.`}</p>`,
+    values: editing ? { ...ci.statement } : { cutDate: cut, noInterest: round2(ci.debt) || '', minimum: '', dueDate: SCH.dueAfterCut(c, cut) },
+    fields: [
+      { name: 'noInterest', label: 'Pago para no generar intereses', type: 'money', required: true, min: 0, half: true, autofocus: true },
+      { name: 'minimum', label: 'Pago mínimo', type: 'money', required: true, min: 0, half: true },
+      { name: 'cutDate', label: 'Fecha de corte', type: 'date', required: true, half: true, redraw: true, onChange: v => { v.dueDate = SCH.dueAfterCut(c, v.cutDate); } },
+      { name: 'dueDate', label: 'Fecha límite de pago', type: 'date', required: true, half: true },
+    ],
+    submitLabel: 'Guardar corte',
+    onSubmit: out => {
+      if (out.minimum > out.noInterest) return 'El pago mínimo no puede ser mayor que el pago para no generar intereses.';
+      if (out.dueDate <= out.cutDate) return 'La fecha límite de pago debe ser después del corte.';
+      const list = (c.statements || []).filter(x => x.cutDate !== out.cutDate && (!editing || x.cutDate !== ci.statement.cutDate));
+      list.push({ cutDate: out.cutDate, noInterest: out.noInterest, minimum: out.minimum, dueDate: out.dueDate });
+      c.statements = list.sort((x, y) => x.cutDate.localeCompare(y.cutDate)).slice(-24);
+      commit('Corte registrado');
+    },
+    onDelete: editing ? () => { c.statements = (c.statements || []).filter(x => x.cutDate !== ci.statement.cutDate); commit('Corte eliminado'); } : null,
+    deleteLabel: 'Borrar corte',
+  });
+}
+
 function loanForm(l) {
+  const sched = l ? SCH.loanSchedule(l) : null;
   formDialog({
     title: l ? 'Editar préstamo' : 'Nuevo préstamo',
-    values: l ? { ...l, term: '' } : { payDay: '' },
+    values: l ? { ...l, freq: sched.freq, anchor: SCH.next(sched, todayISO()) || sched.anchor, term: '' } : { freq: 'mensual', anchor: '' },
     fields: [
       { name: 'name', label: 'Nombre', required: true, placeholder: 'Ej. Crédito automotriz', half: true, autofocus: !l },
-      { name: 'lender', label: 'Institución', placeholder: 'Ej. Financiera Sur', half: true },
+      { name: 'lender', label: 'Institución', placeholder: 'Ej. Banco, tienda, financiera', half: true },
       { name: 'original', label: 'Monto original', type: 'money', half: true, hint: 'Lo que te prestaron.' },
       { name: 'initial', label: l ? 'Saldo al registrarlo' : 'Saldo pendiente hoy', type: 'money', required: true, positive: true, half: true },
-      { name: 'apr', label: 'Tasa de interés anual (%)', type: 'number', required: true, min: 0, max: 300, half: true },
-      { name: 'payDay', label: 'Día de pago', type: 'number', required: true, integer: true, min: 1, max: 31, half: true },
-      { name: 'payment', label: 'Mensualidad', type: 'money', half: true, hint: 'Si no la sabes, déjala vacía y escribe el plazo restante.' },
-      { name: 'term', label: 'Plazo restante (meses)', type: 'number', integer: true, min: 1, max: 600, half: true, hint: 'Solo para calcular la mensualidad.' },
+      { name: 'apr', label: 'Tasa de interés anual (%)', type: 'number', required: true, min: 0, max: 600, half: true },
+      { name: 'freq', label: '¿Cada cuánto pagas?', type: 'select', options: FREQ_OPTIONS, half: true, redraw: true },
+      { name: 'anchor', label: 'Fecha del próximo pago', type: 'date', required: true, half: true },
+      { name: 'payment', label: v => `Pago ${FREQ[v.freq || 'mensual'].label.toLowerCase()}`, type: 'money', half: true, hint: 'Si no lo sabes, déjalo vacío y escribe cuántos pagos te faltan.' },
+      { name: 'term', label: 'Pagos que faltan', type: 'number', integer: true, min: 1, max: 4000, half: true, hint: 'Solo para calcular el pago.' },
     ],
     onSubmit: out => {
+      const ppy = FREQ[out.freq || 'mensual'].ppy;
+      const r = (out.apr || 0) / 100 / ppy;
       let payment = out.payment;
       if (!(payment > 0)) {
-        if (!(out.term > 0)) return 'Escribe la mensualidad o el plazo restante para calcularla.';
-        payment = round2(pmt((out.apr || 0) / 1200, out.term, out.initial));
+        if (!(out.term > 0)) return 'Escribe el pago o cuántos pagos te faltan para calcularlo.';
+        payment = round2(pmt(r, out.term, out.initial));
       }
-      if (payment <= out.initial * (out.apr || 0) / 1200) return 'La mensualidad no alcanza a cubrir los intereses del mes. Revisa la tasa o el monto.';
-      const data = { name: out.name, lender: out.lender, original: out.original || out.initial, initial: out.initial, apr: out.apr || 0, payDay: out.payDay, payment };
+      if (payment <= out.initial * r) return 'El pago no alcanza a cubrir los intereses del periodo. Revisa la tasa o el monto.';
+      const data = { name: out.name, lender: out.lender, original: out.original || out.initial, initial: out.initial, apr: out.apr || 0, freq: out.freq || 'mensual', anchor: out.anchor, payDay: parseISO(out.anchor).getDate(), payment };
       if (l) Object.assign(l, data); else state.loans.push({ id: uid(), ...data, since: todayISO() });
       commit(l ? 'Préstamo actualizado' : 'Préstamo agregado');
     },
     onDelete: l ? () => { removeEntity('loan', l.id, 'loans'); commit('Préstamo eliminado'); } : null,
     deleteConfirm: l ? delConfirmText('loan', l.id) : '',
   });
+}
+
+/* ---------- gastos e ingresos fijos ---------- */
+const FIX_PRESETS = {
+  gasto: [['Luz', 'bimestral', 'Servicios', true], ['Agua', 'mensual', 'Servicios', true], ['Internet', 'mensual', 'Servicios', false], ['Teléfono', 'mensual', 'Servicios', false], ['Renta', 'mensual', 'Vivienda', false], ['Gas', 'mensual', 'Servicios', true], ['Streaming', 'mensual', 'Suscripciones', false], ['Gimnasio', 'mensual', 'Salud', false]],
+  ingreso: [['Nómina', 'quincenal', 'Salario', false], ['Honorarios', 'mensual', 'Freelance', true]],
+};
+function recurringForm(r, preset = {}) {
+  const base = r ? { ...r } : { kind: 'gasto', freq: 'mensual', anchor: todayISO(), variable: false, ...preset };
+  if (!r && !base.account) {
+    const first = state.accounts[0];
+    if (first) base.account = ref('acc', first.id);
+  }
+  formDialog({
+    title: r ? 'Editar fijo' : base.kind === 'ingreso' ? 'Nuevo ingreso fijo' : 'Nuevo gasto fijo',
+    intro: !state.accounts.length && !state.cards.length ? `<p class="notice">Primero agrega una cuenta para saber de dónde sale o a dónde llega el dinero. <button class="btn btn-sm" data-action="acc-new" data-close>Agregar cuenta</button></p>` : '',
+    values: base,
+    fields: [
+      { name: 'kind', label: 'Tipo', type: 'chips', options: [{ value: 'gasto', label: 'Gasto fijo' }, { value: 'ingreso', label: 'Ingreso fijo' }], redraw: true,
+        onChange: v => { if (!state.categories[v.kind].includes(v.category)) v.category = ''; if (v.kind === 'ingreso' && !String(v.account || '').startsWith('acc:')) v.account = state.accounts[0] ? ref('acc', state.accounts[0].id) : ''; } },
+      { name: 'name', label: 'Nombre', required: true, placeholder: v => (v.kind === 'ingreso' ? 'Ej. Nómina' : 'Ej. Luz, Internet, Renta'), autofocus: !r },
+      { name: 'amount', label: 'Monto', type: 'money', required: true, positive: true, half: true },
+      { name: 'freq', label: '¿Cada cuánto?', type: 'select', options: FREQ_OPTIONS, half: true },
+      { name: 'variable', label: 'El monto cambia cada vez (es aproximado)', type: 'check' },
+      { name: 'anchor', label: 'Próxima fecha', type: 'date', required: true, half: true },
+      { name: 'category', label: 'Categoría', type: 'select', required: true, placeholder: 'Elige una categoría', half: true, options: v => state.categories[v.kind === 'ingreso' ? 'ingreso' : 'gasto'].map(c => ({ value: c, label: c })) },
+      { name: 'account', label: v => (v.kind === 'ingreso' ? 'Se deposita en' : 'Se paga con'), type: 'select', required: true, placeholder: 'Elige…', options: v => entityOptions(v.kind === 'ingreso' ? ['acc'] : ['acc', 'card']) },
+    ],
+    onSubmit: out => {
+      const data = { kind: out.kind, name: out.name, amount: out.amount, freq: out.freq, variable: !!out.variable, anchor: out.anchor, category: out.category, account: out.account };
+      if (r) {
+        if (r.anchor !== data.anchor || r.freq !== data.freq) data.lastDone = SCH.addDays(data.anchor, -1);
+        Object.assign(r, data);
+      } else state.recurring.push({ id: uid(), ...data, lastDone: SCH.addDays(data.anchor, -1) });
+      commit(r ? 'Fijo actualizado' : `${data.kind === 'ingreso' ? 'Ingreso' : 'Gasto'} fijo agregado`);
+    },
+    onDelete: r ? () => { state.recurring = state.recurring.filter(x => x.id !== r.id); commit('Fijo eliminado. Los movimientos ya registrados se conservan.'); } : null,
+  });
+}
+/** Registra la fecha que toca de un fijo como movimiento (con el monto editable). */
+function registerRecurring(r, date) {
+  txForm(null, {
+    type: r.kind === 'ingreso' ? 'ingreso' : 'gasto', amount: r.amount, desc: r.name, category: r.category, date,
+    ...(r.kind === 'ingreso' ? { to: r.account } : { from: r.account }),
+  }, () => { if (!r.lastDone || date > r.lastDone) r.lastDone = date; });
 }
 
 function goalForm(g) {
@@ -2015,34 +2354,33 @@ function budgetForm() {
 
 function loanTable(l) {
   const li = loanInfo(l);
+  const per = FREQ[li.freq].label.toLowerCase();
   const html = `
     <dl class="kv">
       <div><dt>Saldo hoy</dt><dd>${esc(money(li.bal))}</dd></div>
-      <div><dt>Mensualidad</dt><dd>${esc(money(l.payment))}</dd></div>
+      <div><dt>Pago ${esc(per)}</dt><dd>${esc(money(l.payment))}</dd></div>
       <div><dt>Tasa anual</dt><dd>${esc(String(l.apr))}%</dd></div>
     </dl>
-    <div class="field"><label for="extra-pay">Abono extra a capital cada mes</label>
+    <div class="field"><label for="extra-pay">Abono extra a capital en cada pago</label>
       <div class="money-input"><span>${esc(currencySymbol())}</span><input id="extra-pay" type="text" inputmode="decimal" value="" placeholder="0"></div></div>
     <div id="extra-result"></div>
     <div class="table-wrap" id="amort"></div>`;
-  const { sheet } = openSheet(`Tabla de amortización · ${l.name}`, html, { wide: true });
+  const { sheet } = openSheet(`Tabla de pagos · ${l.name}`, html, { wide: true });
   const draw = () => {
     const extra = Math.max(0, parseAmount(sheet.querySelector('#extra-pay').value) || 0);
-    const base = projectLoan(li.bal, l.apr, l.payment);
-    const p = projectLoan(li.bal, l.apr, l.payment, extra);
-    const start = li.nextPay;
+    const base = projectLoan(li.bal, l.apr, l.payment, 0, li.ppy);
+    const p = projectLoan(li.bal, l.apr, l.payment, extra, li.ppy);
     const res = sheet.querySelector('#extra-result');
-    if (!Number.isFinite(p.months)) { res.innerHTML = `<div class="alert">${pill('crit', 'Atención')}<span>Con esta mensualidad el saldo no baja: los intereses son mayores que el pago.</span></div>`; sheet.querySelector('#amort').innerHTML = ''; return; }
+    if (!Number.isFinite(p.n)) { res.innerHTML = `<div class="alert">${pill('crit', 'Atención')}<span>Con este pago el saldo no baja: los intereses son mayores que el pago.</span></div>`; sheet.querySelector('#amort').innerHTML = ''; return; }
+    const dates = SCH.upcoming(li.sched, todayISO(), p.n);
+    const last = dates[dates.length - 1];
     res.innerHTML = `<div class="tiles">
-      ${tile('Terminas en', esc(monthYear(dateWithDay(start.getFullYear(), start.getMonth() + p.months - 1, 1))), esc(monthsText(p.months)))}
+      ${tile('Terminas en', last ? esc(monthYear(parseISO(last))) : '—', `${p.n} ${p.n === 1 ? 'pago' : 'pagos'}`)}
       ${tile('Intereses por pagar', esc(money0(p.interest)))}
-      ${tile('Meses que te ahorras', extra > 0 && Number.isFinite(base.months) ? String(base.months - p.months) : '—')}
+      ${tile('Pagos que te ahorras', extra > 0 && Number.isFinite(base.n) ? String(base.n - p.n) : '—')}
       ${tile('Intereses que te ahorras', extra > 0 && Number.isFinite(base.interest) ? esc(money0(base.interest - p.interest)) : '—')}
     </div>`;
-    sheet.querySelector('#amort').innerHTML = `<table><thead><tr><th>#</th><th>Fecha</th><th>Pago</th><th>Interés</th><th>Capital</th><th>Saldo</th></tr></thead><tbody>${p.rows.map(r => {
-      const d = dateWithDay(start.getFullYear(), start.getMonth() + r.n - 1, +l.payDay || 1);
-      return `<tr><td>${r.n}</td><td>${esc(d.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }))}</td><td class="num">${esc(money(r.payment))}</td><td class="num">${esc(money(r.interest))}</td><td class="num">${esc(money(r.principal))}</td><td class="num">${esc(money(r.balance))}</td></tr>`;
-    }).join('')}</tbody></table>`;
+    sheet.querySelector('#amort').innerHTML = `<table><thead><tr><th>#</th><th>Fecha</th><th>Pago</th><th>Interés</th><th>Capital</th><th>Saldo</th></tr></thead><tbody>${p.rows.slice(0, 600).map((r, i) => `<tr><td>${r.n}</td><td>${dates[i] ? esc(fmtDate(dates[i])) : ''}</td><td class="num">${esc(money(r.payment))}</td><td class="num">${esc(money(r.interest))}</td><td class="num">${esc(money(r.principal))}</td><td class="num">${esc(money(r.balance))}</td></tr>`).join('')}</tbody></table>`;
   };
   sheet.querySelector('#extra-pay').addEventListener('input', draw);
   draw();
@@ -2129,11 +2467,16 @@ const actions = {
   'acc-edit': d => accountForm(byId('accounts', d.id)),
   'card-new': () => cardForm(null),
   'card-edit': d => cardForm(byId('cards', d.id)),
-  'card-pay': d => { const c = byId('cards', d.id); const ci = cardInfo(c); txForm(null, { type: 'pago_tarjeta', to: ref('card', c.id), amount: ci.debt > 0 ? round2(ci.debt) : '', desc: `Pago ${c.name}` }); },
+  'card-pay': d => { const c = byId('cards', d.id); const ci = cardInfo(c); txForm(null, { type: 'pago_tarjeta', to: ref('card', c.id), amount: ci.restAll > 0.5 ? round2(ci.restAll) : ci.debt > 0 ? round2(ci.debt) : '', desc: `Pago ${c.name}` }); },
+  'card-statement': d => { const c = byId('cards', d.id); if (c) statementForm(c); },
+  'fix-new': d => recurringForm(null, d.name ? { kind: d.kind || 'gasto', name: d.name, freq: d.freq || 'mensual', category: d.cat || '', variable: !!d.var } : { kind: d.kind || 'gasto' }),
+  'fix-edit': d => { const r = byId('recurring', d.id); if (r) recurringForm(r); },
+  'fix-register': d => { const r = byId('recurring', d.id); if (r) registerRecurring(r, d.date); },
+  'fix-skip': d => { const r = byId('recurring', d.id); if (!r) return; if (!r.lastDone || d.date > r.lastDone) r.lastDone = d.date; commit(`${r.name}: se omitió el ${shortDate(d.date)}`); },
   'card-charge': d => txForm(null, { type: 'gasto', from: ref('card', d.id) }),
   'loan-new': () => loanForm(null),
   'loan-edit': d => loanForm(byId('loans', d.id)),
-  'loan-pay': d => { const l = byId('loans', d.id); txForm(null, { type: 'pago_prestamo', to: ref('loan', l.id), amount: l.payment, desc: `Mensualidad ${l.name}` }); },
+  'loan-pay': d => { const l = byId('loans', d.id); txForm(null, { type: 'pago_prestamo', to: ref('loan', l.id), amount: l.payment, desc: `Pago ${l.name}` }); },
   'loan-table': d => loanTable(byId('loans', d.id)),
   'goal-new': () => goalForm(null),
   'goal-edit': d => goalForm(byId('goals', d.id)),
@@ -2151,6 +2494,12 @@ const actions = {
     commit(`Se borró el valor del ${fmtDate(d.date)}`);
   },
   'mod-on': d => setModule(d.module, true),
+  'notif-on': () => enablePush(),
+  'notif-off': () => disablePush(),
+  'notif-test': async () => {
+    const r = await api('push', { method: 'POST', body: JSON.stringify({ action: 'test' }) }).catch(() => null);
+    toast(r && r.ok ? (r.body.sent ? 'Te enviamos un aviso de prueba.' : 'No hay dispositivos con avisos activos.') : 'No se pudo enviar el aviso de prueba.');
+  },
   'server-recheck': () => { $('#view').innerHTML = '<div class="empty">Revisando…</div>'; initServer().then(() => route()); },
   'logout': async () => {
     if (sync.pending) await serverPush();
@@ -2282,6 +2631,13 @@ function route() {
   $$('#modal-root .overlay [data-close]').forEach(b => b.click());
   render();
   window.scrollTo(0, 0);
+  // desde la notificación de corte: abre directo el registro del corte pendiente
+  if (h === 'corte' && !authScreen) {
+    try { history.replaceState(null, '', '#inicio'); } catch { }
+    const p = SCH.pending(state, todayISO()).find(x => x.kind === 'corte');
+    const c = p && byId('cards', p.id);
+    if (c) statementForm(c);
+  }
 }
 addEventListener('hashchange', route);
 let lastW = innerWidth, resizeT;

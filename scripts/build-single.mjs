@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fragment = process.argv.includes('--fragment');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'styles.css'), 'utf8');
-const js = readFileSync(join(root, 'app.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
+const js = [readFileSync(join(root, 'shared', 'schedule.js'), 'utf8'), readFileSync(join(root, 'app.js'), 'utf8')].join('\n').replace(/<\/script/gi, '<\\/script');
 
 const body = html.split('<!--APP-->')[1].split('<!--/APP-->')[0].trim();
 const fonts = html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]+>/)[0];

@@ -738,6 +738,41 @@ tr.best td { background: var(--accent-soft); }
 .auth-card { width: 100%; max-width: 420px; gap: 18px; padding: 24px; }
 .auth-card h1 { font-size: 1.6rem; }
 
+/* ---------- estado de cuenta de tarjeta ---------- */
+.statement {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  border: 1px solid var(--glass-border);
+}
+.statement-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cut-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* ---------- por atender ---------- */
+.attend-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.list > .attend-row:first-child { border-top: 0; padding-top: 2px; }
+.attend-main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.attend-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+
+/* ---------- fijos ---------- */
+.fix-row { border-top: 1px solid var(--line); padding: 8px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.list > .fix-row:first-child { border-top: 0; padding-top: 0; }
+.fix-main { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--fg); border-radius: 10px; min-width: 0; }
+.fix-main:hover .row-title { color: var(--accent); }
+.fix-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-left: 50px; }
+.chip-btn {
+  border: 1px dashed var(--axis);
+  background: transparent;
+  color: var(--fg);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.82rem; font-weight: 500;
+  cursor: pointer;
+}
+.chip-btn:hover { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.empty .chips { justify-content: center; }
+
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 11px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--glass-border); font-size: 0.84rem; }
 .tag button { border: 0; background: none; cursor: pointer; color: var(--muted); width: 22px; height: 22px; border-radius: 50%; font-size: 1rem; line-height: 1; }
